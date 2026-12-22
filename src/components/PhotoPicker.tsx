@@ -25,9 +25,9 @@ export function PhotoPicker({ files, onChange, max = 4, hint }: { files: Blob[];
     <div>
       <div className="grid grid-cols-4 gap-2">
         {urls.map((u, i) => (
-          <div key={u} className="relative aspect-square rounded-md overflow-hidden bg-metal">
+          <div key={u} className="relative aspect-square rounded-md overflow-hidden bg-mist">
             <img src={u} alt={`Foto ${i + 1}`} className="size-full object-cover" />
-            {i === 0 && <span className="absolute left-1 bottom-1 rounded-sm bg-ink/80 px-1.5 py-0.5 text-[0.65rem] text-white">Principal</span>}
+            {i === 0 && <span className="absolute left-1.5 bottom-1.5 rounded-full bg-lime px-2 py-0.5 text-[0.65rem] font-bold text-ink">Principal</span>}
             <button
               type="button"
               onClick={() => onChange(files.filter((_, j) => j !== i))}
@@ -43,7 +43,7 @@ export function PhotoPicker({ files, onChange, max = 4, hint }: { files: Blob[];
             <button
               type="button"
               onClick={() => camRef.current?.click()}
-              className="aspect-square rounded-md border-2 border-dashed border-rule bg-plate flex flex-col items-center justify-center gap-1 text-graphite hover:border-ink hover:text-ink"
+              className="aspect-square rounded-md bg-ink text-white flex flex-col items-center justify-center gap-1 font-semibold"
             >
               <Camera className="size-6" />
               <span className="text-xs">Tomar foto</span>
@@ -52,7 +52,7 @@ export function PhotoPicker({ files, onChange, max = 4, hint }: { files: Blob[];
               <button
                 type="button"
                 onClick={() => galRef.current?.click()}
-                className="aspect-square rounded-md border border-rule bg-plate flex flex-col items-center justify-center gap-1 text-graphite hover:border-ink hover:text-ink"
+                className="aspect-square rounded-md bg-mist flex flex-col items-center justify-center gap-1 font-semibold text-ink/70 hover:bg-rule"
               >
                 <ImagePlus className="size-6" />
                 <span className="text-xs">Galería</span>

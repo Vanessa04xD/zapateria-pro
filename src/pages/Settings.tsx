@@ -51,13 +51,13 @@ export default function Settings() {
       <PageHeader title="Ajustes" subtitle={session?.user.email ?? undefined} />
       <div className="px-4 md:px-8 space-y-5 mb-10">
         {/* Catálogo */}
-        <section className="rounded-lg border border-rule bg-plate p-4">
+        <section className="card p-4">
           <h2 className="font-semibold">Catálogo público</h2>
           <p className="text-sm text-graphite mt-1">Se actualiza solo con tu inventario: muestra los zapatos con existencias y solo las tallas disponibles. Tus clientes piden por WhatsApp.</p>
           <div className="flex flex-col sm:flex-row gap-4 mt-4 items-center">
-            {qr && <img src={qr} alt="Código QR del catálogo" className="size-40 rounded-md border border-rule" />}
+            {qr && <img src={qr} alt="Código QR del catálogo" className="size-40 rounded-md bg-mist p-2" />}
             <div className="flex-1 w-full space-y-2">
-              <div className="rounded-md bg-metal px-3 py-2 text-sm break-all">{catalogUrl}</div>
+              <div className="rounded-md bg-mist px-4 py-3 text-sm font-medium break-all">{catalogUrl}</div>
               <div className="grid grid-cols-3 gap-2">
                 <Button variant="secondary" size="sm" onClick={async () => { await navigator.clipboard.writeText(catalogUrl); toast.success('Enlace copiado') }}><Copy className="size-4" /> Copiar</Button>
                 <Button variant="secondary" size="sm" onClick={share}><Share2 className="size-4" /> Compartir</Button>
@@ -77,7 +77,7 @@ export default function Settings() {
 
         {/* Datos de la tienda */}
         {isOwner && (
-          <section className="rounded-lg border border-rule bg-plate p-4 space-y-4">
+          <section className="card p-4 space-y-4">
             <h2 className="font-semibold">Datos de la tienda</h2>
             <Field label="Nombre"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
             <Field label="WhatsApp para pedidos" hint="Con código de país, ej. 50370000000"><Input type="tel" value={f.whatsapp} onChange={(e) => setF({ ...f, whatsapp: e.target.value })} /></Field>
@@ -87,7 +87,7 @@ export default function Settings() {
         )}
 
         {/* Búsqueda por foto */}
-        <section className="rounded-lg border border-rule bg-plate p-4">
+        <section className="card p-4">
           <h2 className="font-semibold">Búsqueda por foto</h2>
           <p className="text-sm text-graphite mt-1">
             {model.state === 'ready' && 'Lista en este dispositivo.'}
@@ -105,7 +105,7 @@ export default function Settings() {
         </section>
 
         {memberships.length > 1 && (
-          <section className="rounded-lg border border-rule bg-plate p-4">
+          <section className="card p-4">
             <h2 className="font-semibold mb-2">Tiendas</h2>
             <ul className="space-y-1">
               {memberships.map((m) => (

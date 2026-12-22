@@ -32,22 +32,20 @@ export default function Catalog() {
   const wa = data.store.whatsapp
 
   return (
-    <div className="min-h-dvh bg-plate">
-      <header className="bg-ink text-white">
-        <div className="max-w-6xl mx-auto px-5 pt-10 pb-6">
-          <h1 className="wide text-3xl md:text-5xl font-bold tracking-tight">{data.store.name}</h1>
+    <div className="min-h-dvh bg-metal">
+      <header className="bg-ink text-white rounded-b-[32px]">
+        <div className="max-w-6xl mx-auto px-5 pt-12 pb-6">
+          <h1 className="text-4xl md:text-6xl display">{data.store.name}</h1>
           {data.store.address && <p className="flex items-center gap-1.5 text-white/70 mt-2"><MapPin className="size-4" /> {data.store.address}</p>}
           <p className="text-white/70 mt-1">{data.items.length} estilos disponibles hoy</p>
         </div>
         {/* Filtro por talla: la regla */}
         {sizes.length > 0 && (
           <div className="max-w-6xl mx-auto overflow-x-auto">
-            <div className="flex min-w-max px-5 pb-0.5">
+            <div className="flex gap-2 min-w-max px-5 pb-6">
               {sizes.map((s) => (
                 <button key={s} onClick={() => setSize(size === s ? null : s)} aria-pressed={size === s}
-                  className={clsx('relative w-12 border-t-2 pt-2.5 pb-2 wide font-semibold', size === s ? 'border-white bg-white text-ink' : 'border-white/90 text-white hover:bg-white/10')}>
-                  <span aria-hidden className={clsx('absolute left-0 top-0 h-3 w-px', size === s ? 'bg-ink' : 'bg-white')} />
-                  <span aria-hidden className="absolute left-1/2 top-0 h-1.5 w-px bg-white/50" />
+                  className={clsx('h-10 min-w-12 px-3 rounded-full font-bold tabular-nums', size === s ? 'bg-lime text-ink' : 'bg-white/10 text-white hover:bg-white/20')}>
                   {s}
                 </button>
               ))}
@@ -61,28 +59,28 @@ export default function Catalog() {
           <span className="text-sm text-graphite mr-1">{size ? `Talla ${size}` : 'Todas las tallas'}</span>
           {cats.map((c) => (
             <button key={c} onClick={() => setCat(cat === c ? null : c)} aria-pressed={cat === c}
-              className={clsx('h-8 rounded-full border px-3 text-sm', cat === c ? 'border-ink bg-ink text-white' : 'border-rule hover:border-ink')}>{c}</button>
+              className={clsx('h-9 rounded-full px-4 text-sm font-semibold', cat === c ? 'bg-ink text-white' : 'bg-plate shadow-soft hover:bg-mist')}>{c}</button>
           ))}
         </div>
 
         {items.length === 0 ? (
           <EmptyState title="Nada en esa talla por ahora" body="Prueba otra talla o escríbenos: puede que llegue pronto." />
         ) : (
-          <ul className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-4 gap-y-8">
+          <ul className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
             {items.map((i) => (
               <li key={i.variant_id}>
-                <button onClick={() => setOpen(i)} className="block w-full text-left group">
-                  <div className="relative aspect-[4/5] bg-metal rounded-md overflow-hidden">
+                <button onClick={() => setOpen(i)} className="block w-full text-left group card p-2">
+                  <div className="relative aspect-[4/5] bg-mist rounded-md overflow-hidden">
                     {i.photos[0] && <img src={photoUrl(i.photos[0])!} alt={`${i.name} ${i.color_name}`} loading="lazy" className="size-full object-cover group-hover:scale-[1.02] transition-transform" />}
-                    <div className="absolute left-2 top-2 flex gap-1">
-                      {isNew(i) && <span className="rounded-sm bg-ink px-2 py-0.5 text-xs text-white">Nuevo</span>}
-                      {i.low_stock && <span className="rounded-sm bg-signal px-2 py-0.5 text-xs text-white">Últimos pares</span>}
+                    <div className="absolute left-2 top-2 flex flex-wrap gap-1 whitespace-nowrap">
+                      {isNew(i) && <span className="rounded-full bg-lime px-2.5 py-1 text-xs font-bold text-ink">Nuevo</span>}
+                      {i.low_stock && <span className="rounded-full bg-ink px-2.5 py-1 text-xs font-bold text-white">Últimos pares</span>}
                     </div>
                   </div>
-                  <h2 className="mt-2 font-semibold leading-tight line-clamp-2">{i.name}</h2>
-                  <div className="flex items-center gap-1.5 text-sm text-graphite"><ColorDot hex={i.color_hex} className="size-3" />{i.color_name}</div>
-                  <div className="mt-1 font-semibold tabular-nums">{money(i.price, data.store.currency)}</div>
-                  <div className="text-xs text-graphite mt-1 tabular-nums">Tallas {sortSizes(i.sizes).join(' · ')}</div>
+                  <h2 className="mt-2.5 px-1 font-bold leading-tight line-clamp-1">{i.name}</h2>
+                  <div className="px-1 flex items-center gap-1.5 text-sm text-graphite"><ColorDot hex={i.color_hex} className="size-3" />{i.color_name}</div>
+                  <div className="px-1 mt-1 font-bold tabular-nums">{money(i.price, data.store.currency)}</div>
+                  <div className="px-1 pb-1.5 text-xs text-graphite mt-1 tabular-nums">Tallas {sortSizes(i.sizes).join(' · ')}</div>
                 </button>
               </li>
             ))}
@@ -109,18 +107,18 @@ function ProductModal({ item, siblings, onPick, onClose, whatsapp, currency, sto
   const href = whatsapp ? `https://wa.me/${whatsapp}?text=${encodeURIComponent(msg)}` : null
 
   return (
-    <div className="fixed inset-0 z-50 bg-ink/50 flex items-end md:items-center justify-center" onClick={onClose} role="dialog" aria-modal="true" aria-label={item.name}>
-      <div className="w-full md:max-w-3xl max-h-[94dvh] overflow-y-auto bg-plate rounded-t-lg md:rounded-lg md:grid md:grid-cols-2" onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-50 bg-ink/40 backdrop-blur-sm flex items-end md:items-center justify-center" onClick={onClose} role="dialog" aria-modal="true" aria-label={item.name}>
+      <div className="w-full md:max-w-3xl max-h-[94dvh] overflow-y-auto bg-plate rounded-t-[28px] md:rounded-[28px] md:grid md:grid-cols-2 md:p-2" onClick={(e) => e.stopPropagation()}>
         <div className="relative">
           <button onClick={onClose} className="absolute right-3 top-3 z-10 rounded-full bg-plate/90 p-2 shadow" aria-label="Cerrar"><X className="size-5" /></button>
-          <div className="flex snap-x snap-mandatory overflow-x-auto bg-metal">
+          <div className="flex snap-x snap-mandatory overflow-x-auto bg-mist md:rounded-[22px]">
             {item.photos.map((p) => <img key={p} src={photoUrl(p)!} alt="" className="w-full shrink-0 snap-center aspect-square object-cover" />)}
           </div>
         </div>
         <div className="p-5">
           <h2 className="text-2xl font-bold leading-tight">{item.name}</h2>
           <p className="text-graphite">{[item.brand, item.category, item.gender].filter(Boolean).join(' · ')}</p>
-          <div className="text-2xl font-bold wide tabular-nums mt-2">{money(item.price, currency)}</div>
+          <div className="display text-4xl tabular-nums mt-3">{money(item.price, currency)}</div>
           {item.description && <p className="mt-3 text-[0.95rem] leading-relaxed">{item.description}</p>}
 
           {siblings.length > 1 && (
@@ -128,7 +126,7 @@ function ProductModal({ item, siblings, onPick, onClose, whatsapp, currency, sto
               <div className="text-sm font-medium mb-2">Color</div>
               <div className="flex flex-wrap gap-2">
                 {siblings.map((s) => (
-                  <button key={s.variant_id} onClick={() => onPick(s)} className={clsx('inline-flex items-center gap-2 rounded-full border h-9 pl-2 pr-3 text-sm', s.variant_id === item.variant_id ? 'border-ink bg-ink text-white' : 'border-rule')}>
+                  <button key={s.variant_id} onClick={() => onPick(s)} className={clsx('inline-flex items-center gap-2 rounded-full h-10 pl-2 pr-4 text-sm font-semibold', s.variant_id === item.variant_id ? 'bg-ink text-white' : 'bg-mist')}>
                     <ColorDot hex={s.color_hex} className="size-4" />{s.color_name}
                   </button>
                 ))}
@@ -138,11 +136,10 @@ function ProductModal({ item, siblings, onPick, onClose, whatsapp, currency, sto
 
           <div className="mt-4">
             <div className="text-sm font-medium mb-2">Talla</div>
-            <div className="flex flex-wrap">
+            <div className="flex flex-wrap gap-2">
               {sortSizes(item.sizes).map((s) => (
                 <button key={s} onClick={() => setSize(s)} aria-pressed={size === s}
-                  className={clsx('relative w-12 border-t-2 pt-2 pb-1.5 wide font-semibold', size === s ? 'border-cobalt bg-cobalt text-white' : 'border-ink hover:bg-ink/5')}>
-                  <span aria-hidden className={clsx('absolute left-0 top-0 h-2.5 w-px', size === s ? 'bg-white' : 'bg-ink')} />
+                  className={clsx('h-12 min-w-12 px-3 rounded-md font-bold tabular-nums', size === s ? 'bg-ink text-white' : 'bg-mist hover:bg-lavender')}>
                   {s}
                 </button>
               ))}
@@ -150,7 +147,7 @@ function ProductModal({ item, siblings, onPick, onClose, whatsapp, currency, sto
           </div>
 
           {href ? (
-            <a href={href} target="_blank" rel="noreferrer" className="mt-6 flex h-14 items-center justify-center gap-2 rounded-md bg-[#1F8F55] text-white font-semibold wide hover:bg-[#1a7a49]">
+            <a href={href} target="_blank" rel="noreferrer" className="mt-6 flex h-14 items-center justify-center gap-2 rounded-full bg-[#1F8F55] text-white font-bold hover:bg-[#1a7a49]">
               <MessageCircle className="size-5" /> {size ? `Pedir talla ${size} por WhatsApp` : 'Preguntar por WhatsApp'}
             </a>
           ) : (

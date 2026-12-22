@@ -14,7 +14,7 @@ import { errorMessage, photoUrl } from '../lib/supabase'
 import { SizeRuler } from '../components/SizeRuler'
 import { PhotoPicker } from '../components/PhotoPicker'
 import { VariantEditor, emptyVariant, validateVariant } from '../components/VariantEditor'
-import { Button, ColorDot, EmptyState, Field, Input, PageLoader, Select, Sheet, Stepper } from '../components/ui'
+import { Button, ColorDot, EmptyState, Field, Input, PageLoader, Pill, Select, Sheet, Stepper } from '../components/ui'
 
 type Panel = null | 'entry' | 'adjust' | 'photos' | 'edit' | 'color'
 
@@ -47,71 +47,79 @@ export default function VariantDetail() {
   }
 
   return (
-    <div className="max-w-5xl mx-auto md:px-8 md:pt-6">
-      <div className="md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:gap-8">
+    <div className="max-w-5xl mx-auto px-4 md:px-8 pt-4 md:pt-6">
+      <div className="md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:gap-6">
         {/* Galería */}
-        <div className="relative">
-          <Link to="/inventario" className="absolute left-3 top-3 z-10 rounded-full bg-plate/90 p-2 shadow md:hidden" aria-label="Volver"><ArrowLeft className="size-5" /></Link>
-          <div className="flex snap-x snap-mandatory overflow-x-auto md:rounded-lg md:border md:border-rule bg-plate">
+        <div className="relative card p-2 md:self-start md:sticky md:top-6">
+          <Link to="/inventario" className="absolute left-4 top-4 z-10 grid size-10 place-items-center rounded-full bg-plate/90 backdrop-blur shadow-soft" aria-label="Volver al inventario"><ArrowLeft className="size-5" /></Link>
+          <button onClick={() => setPanel('photos')} className="absolute right-4 top-4 z-10 grid size-10 place-items-center rounded-full bg-plate/90 backdrop-blur shadow-soft" aria-label="Fotos"><Camera className="size-5" /></button>
+          <div className="flex snap-x snap-mandatory overflow-x-auto rounded-md bg-mist">
             {photos.length ? photos.map((p) => (
               <img key={p.id} src={photoUrl(p.storage_path)!} alt={`${product.name} ${variant.color_name}`} className="w-full shrink-0 snap-center aspect-square object-cover" />
             )) : (
               <button onClick={() => setPanel('photos')} className="w-full aspect-square grid place-items-center text-graphite"><span className="flex flex-col items-center gap-2"><Camera className="size-8" />Agregar fotos</span></button>
             )}
           </div>
-          {photos.length > 1 && <p className="text-center text-xs text-graphite mt-1.5">{photos.length} fotos · desliza</p>}
+          {photos.length > 1 && (
+            <div className="absolute bottom-5 inset-x-0 flex justify-center gap-1.5" aria-hidden>
+              {photos.map((p, i) => <span key={p.id} className={clsx('h-1.5 rounded-full', i === 0 ? 'w-5 bg-ink' : 'w-1.5 bg-ink/30')} />)}
+            </div>
+          )}
         </div>
 
         {/* Info */}
-        <div className="px-4 md:px-0 pt-4 md:pt-0">
-          <Link to="/inventario" className="hidden md:inline-flex items-center gap-1 text-sm text-graphite hover:text-ink mb-3"><ArrowLeft className="size-4" /> Inventario</Link>
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <h1 className="text-2xl md:text-3xl font-bold leading-tight">{product.name}</h1>
-              <p className="text-graphite">{[product.brand, product.category, product.gender].filter(Boolean).join(' · ') || 'Sin marca'}</p>
+        <div className="pt-4 md:pt-0 space-y-3">
+          <section className="card p-5">
+            <div className="flex flex-wrap gap-1.5 mb-3">
+              {product.category && <Pill tone="lavender">{product.category}</Pill>}
+              {product.gender && <Pill>{product.gender}</Pill>}
+              {!(variant.active && product.active) && <Pill tone="ink">Oculto</Pill>}
             </div>
-            <div className="text-right shrink-0">
-              <div className="text-2xl font-bold wide tabular-nums">{money(price, store.currency)}</div>
-              <div className="text-sm text-graphite">{total} {total === 1 ? 'par' : 'pares'}</div>
+            <h1 className="text-[1.75rem] md:text-3xl font-bold leading-tight">{product.name}</h1>
+            {product.brand && <p className="text-graphite font-medium">{product.brand}</p>}
+            <div className="flex items-end justify-between mt-4">
+              <div className="display text-4xl tabular-nums">{money(price, store.currency)}</div>
+              <Pill tone={total === 0 ? 'signal' : 'lime'} className="h-7 px-3 text-sm">{total} {total === 1 ? 'par' : 'pares'}</Pill>
             </div>
-          </div>
 
-          {!(variant.active && product.active) && (
-            <p className="mt-3 rounded-md bg-ink/5 px-3 py-2 text-sm">Oculto: no aparece en el inventario activo ni en el catálogo.</p>
-          )}
-
-          {/* Colores del mismo modelo */}
-          <div className="flex flex-wrap gap-2 mt-4" role="list" aria-label="Colores">
-            {siblings.map((s) => (
-              <Link
-                key={s.id}
-                to={`/inventario/${s.id}`}
-                replace
-                className={clsx('inline-flex items-center gap-2 rounded-full border h-9 pl-2 pr-3 text-sm', s.id === variant.id ? 'border-ink bg-ink text-white' : 'border-rule bg-plate hover:border-graphite')}
-              >
-                <ColorDot hex={s.color_hex} className="size-4" /> {s.color_name}
-              </Link>
-            ))}
-            <button onClick={() => setPanel('color')} className="inline-flex items-center gap-1 rounded-full border border-dashed border-rule h-9 px-3 text-sm text-graphite hover:border-ink hover:text-ink">
-              <Plus className="size-4" /> Color
-            </button>
-          </div>
-
-          {/* Regla de tallas */}
-          <div className="mt-6">
-            <div className="flex items-baseline justify-between mb-2">
-              <h2 className="font-semibold">Tallas</h2>
-              <span className="text-sm text-graphite">Toca una talla para venderla</span>
+            {/* Colores del mismo modelo */}
+            <div className="flex flex-wrap gap-2 mt-5" role="list" aria-label="Colores">
+              {siblings.map((s) => (
+                <Link key={s.id} to={`/inventario/${s.id}`} replace
+                  className={clsx('inline-flex items-center gap-2 rounded-full h-10 pl-2 pr-4 text-sm font-semibold', s.id === variant.id ? 'bg-ink text-white' : 'bg-mist hover:bg-rule')}>
+                  <ColorDot hex={s.color_hex} className="size-6" /> {s.color_name}
+                </Link>
+              ))}
+              <button onClick={() => setPanel('color')} className="inline-flex items-center gap-1 rounded-full h-10 px-4 text-sm font-semibold text-graphite border-2 border-dashed border-rule hover:text-ink">
+                <Plus className="size-4" /> Color
+              </button>
             </div>
-            <SizeRuler stock={stock} selected={selected} onSelect={(s) => setSelected(selected === s ? null : s)} />
-          </div>
+          </section>
 
-          <Button size="lg" className="w-full mt-4" disabled={!selected} onClick={addToCart}>
-            <ShoppingBag className="size-5" />
-            {selected ? `Agregar talla ${selected} a la venta` : 'Elige una talla'}
-          </Button>
+          {/* Tallas */}
+          <section className="card p-5">
+            <div className="flex items-baseline justify-between mb-3">
+              <h2 className="text-lg font-bold">Tallas</h2>
+              {Object.keys(stock).length > 0 && <span className="text-sm text-graphite">Toca una para venderla</span>}
+            </div>
+            {Object.keys(stock).length === 0 ? (
+              <div className="rounded-md bg-mist p-4 text-center">
+                <p className="font-semibold">Todavía no hay pares registrados</p>
+                <p className="text-sm text-graphite mt-1 mb-3">Agrega cuántos pares hay de cada talla para poder venderlo.</p>
+                <Button variant="accent" onClick={() => setPanel('entry')}><PackagePlus className="size-5" /> Agregar pares</Button>
+              </div>
+            ) : (
+              <>
+                <SizeRuler stock={stock} selected={selected} onSelect={(s) => setSelected(selected === s ? null : s)} />
+                <Button size="lg" className="w-full mt-4" disabled={!selected} onClick={addToCart}>
+                  <ShoppingBag className="size-5" />
+                  {selected ? `Agregar talla ${selected} a la venta` : 'Elige una talla'}
+                </Button>
+              </>
+            )}
+          </section>
 
-          <div className="grid grid-cols-4 gap-2 mt-3">
+          <div className="grid grid-cols-4 gap-2">
             <Action icon={PackagePlus} label="Entrada" onClick={() => setPanel('entry')} />
             <Action icon={Scale} label="Ajustar" onClick={() => setPanel('adjust')} />
             <Action icon={Camera} label="Fotos" onClick={() => setPanel('photos')} />
@@ -119,16 +127,18 @@ export default function VariantDetail() {
           </div>
 
           {/* Historial */}
-          <section className="mt-8 mb-6">
-            <h2 className="font-semibold mb-2">Movimientos</h2>
+          <section className="card p-5 mb-4">
+            <h2 className="text-lg font-bold mb-2">Movimientos</h2>
             {movements.length === 0 ? <p className="text-sm text-graphite">Todavía no hay movimientos.</p> : (
-              <ul className="divide-y divide-rule border-y border-rule">
+              <ul className="divide-y divide-rule">
                 {movements.map((m) => (
-                  <li key={m.id} className="flex items-center gap-3 py-2.5 text-sm">
-                    <span className={clsx('w-12 text-right font-semibold tabular-nums', m.qty > 0 ? 'text-ok' : 'text-signal')}>{m.qty > 0 ? `+${m.qty}` : m.qty}</span>
-                    <span className="wide font-semibold w-10">{m.size}</span>
-                    <span className="flex-1 min-w-0 truncate">{KIND_LABEL[m.kind]}{m.note ? ` · ${m.note}` : ''}</span>
-                    <span className="text-graphite shrink-0">{relativeDay(m.created_at)}</span>
+                  <li key={m.id} className="flex items-center gap-3 py-3 text-sm">
+                    <span className={clsx('grid size-10 place-items-center rounded-full font-bold tabular-nums shrink-0', m.qty > 0 ? 'bg-lime text-ink' : 'bg-lavender text-cobalt')}>{m.qty > 0 ? `+${m.qty}` : m.qty}</span>
+                    <span className="flex-1 min-w-0">
+                      <span className="block font-semibold truncate">{KIND_LABEL[m.kind]} · talla {m.size}</span>
+                      <span className="block text-graphite truncate">{m.note ?? relativeDay(m.created_at)}</span>
+                    </span>
+                    {m.note && <span className="text-graphite shrink-0 text-xs">{relativeDay(m.created_at)}</span>}
                   </li>
                 ))}
               </ul>
@@ -148,8 +158,8 @@ export default function VariantDetail() {
 
 function Action({ icon: Icon, label, onClick }: { icon: typeof Camera; label: string; onClick: () => void }) {
   return (
-    <button onClick={onClick} className="flex flex-col items-center gap-1 rounded-md border border-rule bg-plate py-3 text-sm hover:border-graphite">
-      <Icon className="size-5" /> {label}
+    <button onClick={onClick} className="flex flex-col items-center gap-2 card py-3.5 text-sm font-semibold active:scale-[0.97] transition-transform">
+      <span className="grid size-10 place-items-center rounded-full bg-mist"><Icon className="size-5" /></span> {label}
     </button>
   )
 }
@@ -179,13 +189,13 @@ function EntrySheet({ open, onClose, storeId, variantId, stock }: { open: boolea
       footer={<Button className="w-full" disabled={sum === 0} loading={mut.isPending} onClick={save}>Agregar {sum} {sum === 1 ? 'par' : 'pares'}</Button>}>
       <div className="flex flex-wrap gap-2 mb-3">
         {SIZE_PRESETS.map((p) => (
-          <button key={p.label} type="button" onClick={() => setLines((l) => ({ ...Object.fromEntries(p.sizes.map((s) => [s, 0])), ...l }))} className="h-8 rounded-md border border-rule px-3 text-sm hover:border-ink">+ {p.label}</button>
+          <button key={p.label} type="button" onClick={() => setLines((l) => ({ ...Object.fromEntries(p.sizes.map((s) => [s, 0])), ...l }))} className="h-9 rounded-full bg-mist px-4 text-sm font-semibold hover:bg-rule">+ {p.label}</button>
         ))}
       </div>
-      <ul className="divide-y divide-rule border-y border-rule">
+      <ul className="divide-y divide-rule">
         {sizes.map((s) => (
           <li key={s} className="flex items-center gap-3 py-2">
-            <span className="w-12 wide font-semibold text-lg">{s}</span>
+            <span className="grid size-11 place-items-center rounded-md bg-mist font-bold text-lg">{s}</span>
             <span className="text-sm text-graphite w-20">hay {stock[s] ?? 0}</span>
             <div className="ml-auto"><Stepper value={lines[s]} onChange={(n) => setLines((l) => ({ ...l, [s]: n }))} label={`Entrada talla ${s}`} /></div>
           </li>
@@ -221,12 +231,12 @@ function AdjustSheet({ open, onClose, storeId, variantId, stock }: { open: boole
     <Sheet open={open} onClose={onClose} title="Ajustar existencias"
       footer={<Button className="w-full" disabled={!diffs.length || !note.trim()} loading={mut.isPending} onClick={save}>Guardar ajuste</Button>}>
       <p className="text-sm text-graphite mb-3">Cuenta los pares que hay en físico y corrige el número. Queda registrado como ajuste, con su motivo.</p>
-      <ul className="divide-y divide-rule border-y border-rule">
+      <ul className="divide-y divide-rule">
         {sortSizes(Object.keys(counts)).map((s) => {
           const d = counts[s] - (stock[s] ?? 0)
           return (
             <li key={s} className="flex items-center gap-3 py-2">
-              <span className="w-12 wide font-semibold text-lg">{s}</span>
+              <span className="grid size-11 place-items-center rounded-md bg-mist font-bold text-lg">{s}</span>
               <span className={clsx('text-sm w-16 tabular-nums', d > 0 ? 'text-ok' : d < 0 ? 'text-signal' : 'text-graphite')}>{d === 0 ? 'igual' : d > 0 ? `+${d}` : d}</span>
               <div className="ml-auto"><Stepper value={counts[s]} onChange={(n) => setCounts((c) => ({ ...c, [s]: n }))} label={`Conteo talla ${s}`} /></div>
             </li>

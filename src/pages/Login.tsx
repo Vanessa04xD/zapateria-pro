@@ -31,19 +31,15 @@ export default function Login() {
 
   return (
     <div className="min-h-dvh flex flex-col md:grid md:grid-cols-2">
-      <section className="bg-ink text-white px-6 pt-14 pb-10 md:p-14 flex flex-col justify-between">
+      <section className="bg-ink text-white px-6 pt-14 pb-10 md:p-14 flex flex-col justify-between rounded-b-[32px] md:rounded-none md:m-3 md:rounded-[32px]">
         <div>
-          <div className="wide text-4xl md:text-6xl font-bold tracking-tight">Horma</div>
+          <div className="flex items-center gap-3"><span className="grid size-12 place-items-center rounded-full bg-lime text-ink text-xl font-black">H</span><span className="text-4xl md:text-6xl display">Horma</span></div>
           <p className="mt-3 text-white/70 max-w-xs text-lg">Inventario, ventas y catálogo para tu zapatería. Encuentra cualquier par con una foto.</p>
         </div>
         <div className="mt-10 hidden md:block">
-          <div className="flex text-white/90" aria-hidden>
-            {['35', '36', '37', '38', '39', '40', '41', '42'].map((s) => (
-              <div key={s} className="relative w-14 border-t-2 border-white pt-3 text-center wide font-semibold">
-                <span className="absolute left-0 top-0 h-3 w-px bg-white" />
-                <span className="absolute left-1/2 top-0 h-1.5 w-px bg-white/50" />
-                {s}
-              </div>
+          <div className="flex flex-wrap gap-2" aria-hidden>
+            {['35', '36', '37', '38', '39', '40', '41', '42'].map((s, i) => (
+              <span key={s} className={`grid h-12 min-w-12 place-items-center rounded-full px-3 font-bold ${i === 3 ? 'bg-lime text-ink' : 'bg-white/10 text-white'}`}>{s}</span>
             ))}
           </div>
         </div>

@@ -52,7 +52,7 @@ export default function Sales() {
     <div className="max-w-3xl mx-auto">
       <PageHeader title="Ventas" />
       <div className="px-4 md:px-8">
-        <div className="inline-flex rounded-md border border-rule bg-plate p-1" role="tablist">
+        <div className="inline-flex card p-1" role="tablist">
           {(['today', 'week', 'month'] as Range[]).map((r) => (
             <button key={r} role="tab" aria-selected={range === r} onClick={() => setRange(r)}
               className={clsx('h-9 px-4 rounded text-sm', range === r ? 'bg-ink text-white' : 'text-graphite hover:text-ink')}>
@@ -63,9 +63,9 @@ export default function Sales() {
 
         {isLoading ? <PageLoader /> : (
           <>
-            <section className="mt-4 rounded-lg bg-ink text-white p-5">
+            <section className="mt-4 relative overflow-hidden rounded-[28px] bg-ink text-white p-5"><span aria-hidden className="absolute -right-8 -top-10 size-36 rounded-full bg-lime/15" />
               <div className="text-white/60 text-sm">Vendido</div>
-              <div className="text-4xl font-bold wide tabular-nums mt-1">{money(stats.total, store.currency)}</div>
+              <div className="display text-5xl tabular-nums mt-2">{money(stats.total, store.currency)}</div>
               <div className="text-white/70 mt-1">{stats.count} {stats.count === 1 ? 'venta' : 'ventas'} · {stats.pairs} {stats.pairs === 1 ? 'par' : 'pares'}</div>
               {Object.keys(stats.byPay).length > 0 && (
                 <dl className="grid grid-cols-2 gap-x-4 gap-y-1 mt-4 pt-4 border-t border-white/15 text-sm">
@@ -77,7 +77,7 @@ export default function Sales() {
             </section>
 
             {stats.top.length > 0 && (
-              <section className="mt-4 rounded-lg border border-rule bg-plate p-4">
+              <section className="mt-4 card p-4">
                 <h2 className="font-semibold mb-2">Lo que más se vendió</h2>
                 <ol className="space-y-1 text-sm">
                   {stats.top.map(([name, n], i) => (
@@ -90,11 +90,11 @@ export default function Sales() {
             {data.length === 0 ? (
               <EmptyState title="Sin ventas en este periodo" body="Las ventas que cobres aparecen aquí, con el detalle de cada par." />
             ) : (
-              <ul className="mt-4 mb-8 rounded-lg border border-rule bg-plate divide-y divide-rule">
+              <ul className="mt-4 mb-8 card divide-y divide-rule">
                 {data.map((s) => (
                   <li key={s.id}>
                     <button onClick={() => setOpen(open === s.id ? null : s.id)} className="flex w-full items-center gap-3 px-4 py-3 text-left" aria-expanded={open === s.id}>
-                      <span className="wide font-semibold w-12 text-graphite">#{s.number}</span>
+                      <span className="grid size-11 place-items-center rounded-full bg-mist text-sm font-bold shrink-0">#{s.number}</span>
                       <span className="flex-1 min-w-0">
                         <span className={clsx('block truncate', s.status === 'voided' && 'line-through text-graphite')}>
                           {s.items.map((i) => `${i.variant.product.name} ${i.size}`).join(', ')}

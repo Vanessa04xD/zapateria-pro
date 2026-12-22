@@ -36,7 +36,7 @@ export default function Onboarding() {
     <div className="min-h-dvh px-6 py-12 flex items-center">
       <form onSubmit={submit} className="w-full max-w-md mx-auto space-y-5">
         <div>
-          <div className="ruler-ticks h-3 w-32 mb-6" aria-hidden />
+          <span className="mb-5 grid size-12 place-items-center rounded-full bg-ink text-lime text-xl font-black" aria-hidden>H</span>
           <h1 className="text-3xl font-bold">Tu zapatería</h1>
           <p className="text-graphite mt-1">Con estos datos armamos tu inventario y tu catálogo público.</p>
         </div>

@@ -54,7 +54,7 @@ export default function NewProduct() {
       </header>
 
       <div className="px-4 md:px-8 space-y-6">
-        <section className="rounded-lg border border-rule bg-plate p-4 space-y-4">
+        <section className="card p-4 space-y-4">
           <h2 className="font-semibold">Modelo</h2>
           <Field label="Nombre">
             <Input required maxLength={120} value={form.name} onChange={upd('name')} placeholder="Tenis Runner, Sandalia Playa…" />
@@ -82,7 +82,7 @@ export default function NewProduct() {
           </Field>
           <Field label="Descripción para el catálogo">
             <textarea value={form.description} onChange={upd('description')} rows={2} maxLength={400}
-              className="w-full rounded-md border border-rule bg-plate px-3 py-2 focus:border-ink focus:outline-none" placeholder="Opcional: material, suela, ocasión" />
+              className="w-full card px-3 py-2 focus:border-ink focus:outline-none" placeholder="Opcional: material, suela, ocasión" />
           </Field>
         </section>
 
@@ -103,7 +103,7 @@ export default function NewProduct() {
         </div>
       </div>
 
-      <div className="sticky bottom-20 md:bottom-0 mt-6 px-4 md:px-8 py-3 bg-metal/95 backdrop-blur border-t border-rule">
+      <div className="sticky bottom-24 md:bottom-4 mt-6 mx-4 md:mx-8 p-2 card">
         <Button type="submit" size="lg" className="w-full" loading={create.isPending}>
           {create.isPending ? step || 'Guardando…' : 'Guardar en inventario'}
         </Button>

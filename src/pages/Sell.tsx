@@ -45,14 +45,14 @@ export default function Sell() {
         <QuickAdd />
 
         {cart.lines.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-rule p-6 text-center">
+          <div className="card p-6 text-center">
             <p className="font-semibold">La venta está vacía</p>
             <p className="text-sm text-graphite mt-1 mb-4">Busca el zapato por nombre arriba, o tómale una foto.</p>
             <Link to="/buscar"><Button><Camera className="size-5" /> Buscar por foto</Button></Link>
           </div>
         ) : (
           <>
-            <ul className="rounded-lg border border-rule bg-plate divide-y divide-rule">
+            <ul className="card divide-y divide-rule">
               {cart.lines.map((l) => (
                 <li key={`${l.variant_id}-${l.size}`} className="flex gap-3 p-3">
                   <ShoePhoto path={l.photo_path} alt={l.name} className="size-16 rounded-md shrink-0" />
@@ -60,7 +60,7 @@ export default function Sell() {
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <div className="font-semibold truncate">{l.name}</div>
-                        <div className="text-sm text-graphite">{l.color_name} · talla <span className="wide font-semibold text-ink">{l.size}</span></div>
+                        <div className="text-sm text-graphite">{l.color_name} · talla <span className="font-bold text-ink">{l.size}</span></div>
                       </div>
                       <button onClick={() => cart.remove(l.variant_id, l.size)} className="p-1.5 text-steel hover:text-signal" aria-label={`Quitar ${l.name} talla ${l.size}`}><Trash2 className="size-4" /></button>
                     </div>
@@ -71,7 +71,7 @@ export default function Sell() {
                         <input
                           type="number" inputMode="decimal" step="0.01" min="0" value={l.unit_price}
                           onChange={(e) => cart.setPrice(l.variant_id, l.size, parseFloat(e.target.value || '0'))}
-                          className="w-20 h-9 rounded-md border border-rule px-2 text-right tabular-nums focus:border-ink focus:outline-none"
+                          className="w-20 h-9 rounded-full bg-mist px-3 text-right font-semibold tabular-nums focus:bg-plate focus:ring-2 focus:ring-ink/10 focus:outline-none"
                           aria-label="Precio unitario"
                         />
                       </label>
@@ -86,7 +86,7 @@ export default function Sell() {
               <div className="grid grid-cols-4 gap-2">
                 {(Object.keys(PAYMENT_LABEL) as PaymentMethod[]).map((p) => (
                   <button key={p} type="button" aria-pressed={payment === p} onClick={() => setPayment(p)}
-                    className={clsx('h-11 rounded-md border text-sm', payment === p ? 'border-cobalt bg-cobalt text-white' : 'border-rule bg-plate hover:border-graphite')}>
+                    className={clsx('h-11 rounded-full text-sm font-semibold', payment === p ? 'bg-ink text-white' : 'bg-plate shadow-soft text-ink/70')}>
                     {PAYMENT_LABEL[p]}
                   </button>
                 ))}
@@ -104,10 +104,10 @@ export default function Sell() {
               </Field>
             </div>
 
-            <div className="sticky bottom-20 md:bottom-0 -mx-4 md:-mx-8 px-4 md:px-8 py-3 bg-metal/95 backdrop-blur border-t border-rule">
+            <div className="sticky bottom-24 md:bottom-4 card p-4">
               <div className="flex items-baseline justify-between mb-2">
                 <span className="text-graphite">Total</span>
-                <span className="text-3xl font-bold wide tabular-nums">{money(cart.total, store.currency)}</span>
+                <span className="display text-4xl tabular-nums">{money(cart.total, store.currency)}</span>
               </div>
               <Button size="lg" className="w-full" loading={sale.isPending} onClick={confirm}>Cobrar {money(cart.total, store.currency)}</Button>
             </div>
@@ -141,12 +141,12 @@ function QuickAdd() {
   return (
     <div className="relative">
       <label className="relative block">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-5 text-steel" aria-hidden />
+        <Search className="absolute left-4 top-1/2 -translate-y-1/2 size-5 text-graphite" aria-hidden />
         <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Agregar por nombre, marca o color"
-          className="w-full h-12 rounded-md border border-rule bg-plate pl-10 pr-3 focus:border-ink focus:outline-none" aria-label="Agregar producto a la venta" />
+          className="w-full h-12 rounded-full bg-plate shadow-soft pl-11 pr-4 font-medium placeholder:font-normal placeholder:text-steel focus:outline-none focus:ring-2 focus:ring-ink/10" aria-label="Agregar producto a la venta" />
       </label>
       {results.length > 0 && (
-        <ul className="absolute z-20 inset-x-0 mt-1 rounded-md border border-rule bg-plate shadow-lg divide-y divide-rule">
+        <ul className="absolute z-20 inset-x-0 mt-1 card shadow-lg divide-y divide-rule">
           {results.map((i) => (
             <li key={i.variant_id}>
               <button onClick={() => { setPick(i); setSize(null) }} className="flex w-full items-center gap-3 p-2 text-left hover:bg-metal">
@@ -180,9 +180,9 @@ function Receipt({ sale, currency, onNew }: { sale: Sale & { lines: { name: stri
 
   return (
     <div className="max-w-md mx-auto px-4 py-10">
-      <div className="rounded-lg bg-plate border border-rule overflow-hidden">
+      <div className="rounded-lg card overflow-hidden">
         <div className="bg-ink text-white p-6 text-center">
-          <span className="mx-auto grid size-12 place-items-center rounded-full bg-ok"><Check className="size-7" /></span>
+          <span className="mx-auto grid size-14 place-items-center rounded-full bg-lime text-ink"><Check className="size-7" /></span>
           <h1 className="text-2xl font-bold mt-3">Venta #{sale.number}</h1>
           <p className="text-white/70">{PAYMENT_LABEL[sale.payment_method]}{sale.customer_name ? ` · ${sale.customer_name}` : ''}</p>
         </div>
@@ -196,7 +196,7 @@ function Receipt({ sale, currency, onNew }: { sale: Sale & { lines: { name: stri
         </ul>
         <div className="flex justify-between items-baseline px-5 py-4 border-t border-dashed border-rule">
           <span className="text-graphite">Total</span>
-          <span className="text-2xl font-bold wide tabular-nums">{money(sale.total, currency)}</span>
+          <span className="display text-3xl tabular-nums">{money(sale.total, currency)}</span>
         </div>
       </div>
       <div className="grid gap-2 mt-4">

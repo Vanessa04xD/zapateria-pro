@@ -50,22 +50,22 @@ export default function PhotoSearch() {
 
   return (
     <div className="max-w-3xl mx-auto">
-      <PageHeader title="Buscar por foto" subtitle="Toma una foto del zapato y te mostramos los 3 más parecidos del inventario." />
+      <PageHeader title="Buscar por foto" description="Toma una foto del zapato y te mostramos los 3 más parecidos del inventario." />
 
       <div className="px-4 md:px-8">
         {/* Visor */}
-        <div className={clsx('relative rounded-lg overflow-hidden bg-ink', preview ? 'aspect-[4/3]' : 'aspect-[4/3] md:aspect-[16/9]')}>
+        <div className={clsx('relative rounded-[28px] overflow-hidden bg-ink', preview ? 'aspect-[4/3]' : 'aspect-[4/3] md:aspect-[16/9]')}>
           {preview ? (
             <img src={preview} alt="Foto de búsqueda" className="size-full object-contain" />
           ) : (
             <button onClick={() => camRef.current?.click()} className="size-full flex flex-col items-center justify-center gap-3 text-white">
-              <span className="grid size-20 place-items-center rounded-full border-2 border-white/80"><Camera className="size-9" /></span>
-              <span className="wide font-semibold text-lg">Tomar foto</span>
+              <span className="grid size-20 place-items-center rounded-full bg-lime text-ink"><Camera className="size-9" /></span>
+              <span className="font-bold text-lg">Tomar foto</span>
               <span className="text-white/60 text-sm px-8 text-center">De lado, con el zapato completo en la imagen</span>
             </button>
           )}
           {/* marcas de encuadre */}
-          {!preview && ['left-4 top-4 border-l-2 border-t-2', 'right-4 top-4 border-r-2 border-t-2', 'left-4 bottom-4 border-l-2 border-b-2', 'right-4 bottom-4 border-r-2 border-b-2'].map((c) => (
+          {!preview && ['left-5 top-5 border-l-2 border-t-2 rounded-tl-xl', 'right-5 top-5 border-r-2 border-t-2 rounded-tr-xl', 'left-5 bottom-5 border-l-2 border-b-2 rounded-bl-xl', 'right-5 bottom-5 border-r-2 border-b-2 rounded-br-xl'].map((c) => (
             <span key={c} aria-hidden className={clsx('absolute size-8 border-white/70', c)} />
           ))}
           {busy && (
@@ -103,7 +103,7 @@ export default function PhotoSearch() {
         {results && (
           <section className="mt-6 mb-8" aria-live="polite">
             {results.length === 0 ? (
-              <div className="rounded-lg border border-rule bg-plate p-5 text-center">
+              <div className="card p-5 text-center">
                 <h2 className="font-semibold">No hay zapatos con fotos para comparar</h2>
                 <p className="text-graphite text-sm mt-1 mb-4">Registra zapatos con foto y la búsqueda empezará a funcionar.</p>
                 <Link to="/inventario/nuevo"><Button><Plus className="size-5" /> Registrar zapato</Button></Link>
@@ -141,7 +141,7 @@ function MatchCard({ match, rank, currency }: { match: PhotoMatch; rank: number;
   }
 
   return (
-    <li className={clsx('rounded-lg border bg-plate overflow-hidden', rank === 1 ? 'border-ink' : 'border-rule')}>
+    <li className={clsx('card overflow-hidden', rank === 1 && 'ring-2 ring-ink')}>
       <div className="flex gap-3 p-3">
         <Link to={`/inventario/${item.variant_id}`} className="shrink-0">
           <ShoePhoto path={item.photo_path} alt={`${item.name} ${item.color_name}`} className="size-24 rounded-md" />

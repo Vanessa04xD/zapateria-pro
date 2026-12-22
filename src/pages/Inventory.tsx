@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import clsx from 'clsx'
-import { Plus, Search, SlidersHorizontal, X } from 'lucide-react'
+import { ArrowUpRight, Plus, Search, SlidersHorizontal, X } from 'lucide-react'
 import { useStore } from '../lib/session'
 import { useInventory } from '../lib/queries'
 import { money, sortSizes } from '../lib/format'
 import type { InventoryItem } from '../lib/types'
 import { PageHeader } from '../components/AppShell'
-import { Button, ColorDot, EmptyState, PageLoader, Sheet, ShoePhoto } from '../components/ui'
+import { Button, ColorDot, EmptyState, PageLoader, RoundIcon, Sheet, ShoePhoto } from '../components/ui'
 import { SizeStrip } from '../components/SizeRuler'
 
 type StockFilter = 'all' | 'available' | 'low' | 'out'
@@ -69,10 +69,11 @@ export default function Inventory() {
   const totals = useMemo(() => ({
     pairs: data.reduce((t, i) => t + Math.max(0, i.total_qty), 0),
     models: new Set(data.map((i) => i.product_id)).size,
-    low: data.filter((i) => Object.values(i.sizes).some((n) => n === 1)).length,
+    low: data.filter((i) => i.active && Object.values(i.sizes).some((n) => n === 1)).length,
+    out: data.filter((i) => i.active && i.total_qty <= 0).length,
   }), [data])
 
-  const activeFilters = [color, size, category, gender, stockF !== 'all' ? stockF : null].filter(Boolean).length
+  const activeFilters = [color, category, gender].filter(Boolean).length
 
   if (isLoading) return <PageLoader />
 
@@ -80,8 +81,8 @@ export default function Inventory() {
     <>
       <PageHeader
         title="Inventario"
-        subtitle={data.length ? `${totals.pairs} pares · ${totals.models} modelos` : undefined}
-        actions={<Link to="/inventario/nuevo"><Button><Plus className="size-5" /> <span>Nuevo</span></Button></Link>}
+        subtitle={store.name}
+        actions={<Link to="/inventario/nuevo"><Button aria-label="Registrar zapato"><Plus className="size-5" /> <span className="hidden sm:inline">Nuevo</span></Button></Link>}
       />
 
       {data.length === 0 ? (
@@ -91,43 +92,69 @@ export default function Inventory() {
           action={<Link to="/inventario/nuevo"><Button size="lg"><Plus className="size-5" /> Registrar zapato</Button></Link>}
         />
       ) : (
-        <div className="px-4 md:px-8">
+        <div className="px-5 md:px-8">
+          {/* Resumen */}
+          <section className="grid grid-cols-2 gap-3 mb-5" aria-label="Resumen">
+            <div className="col-span-2 sm:col-span-1 relative overflow-hidden rounded-lg bg-cobalt p-5 text-white">
+              <span aria-hidden className="absolute -right-10 -top-14 size-44 rounded-full bg-white/10" />
+              <span aria-hidden className="absolute right-12 -bottom-16 size-32 rounded-full bg-white/10" />
+              <p className="relative text-white/75 font-medium">Pares en inventario</p>
+              <p className="relative display text-5xl mt-3">{totals.pairs}</p>
+              <p className="relative text-white/75 text-sm mt-1">{totals.models} {totals.models === 1 ? 'modelo' : 'modelos'} · {data.length} {data.length === 1 ? 'color' : 'colores'}</p>
+            </div>
+            <button
+              onClick={() => set('stock', stockF === 'low' ? null : 'low')}
+              aria-pressed={stockF === 'low'}
+              className={clsx('relative rounded-lg p-4 text-left transition-colors', stockF === 'low' ? 'bg-ink text-white' : 'bg-lavender')}
+            >
+              <RoundIcon tone={stockF === 'low' ? 'lime' : 'white'} className="absolute right-3 top-3"><ArrowUpRight className="size-4" /></RoundIcon>
+              <p className={clsx('text-sm font-medium', stockF === 'low' ? 'text-white/70' : 'text-ink/60')}>Último par</p>
+              <p className="display text-4xl mt-5">{totals.low}</p>
+              <p className={clsx('text-xs mt-1', stockF === 'low' ? 'text-white/70' : 'text-ink/60')}>zapatos por reponer</p>
+            </button>
+            <button
+              onClick={() => set('stock', stockF === 'out' ? null : 'out')}
+              aria-pressed={stockF === 'out'}
+              className={clsx('relative rounded-lg p-4 text-left shadow-soft transition-colors sm:hidden', stockF === 'out' ? 'bg-ink text-white' : 'bg-plate')}
+            >
+              <RoundIcon className="absolute right-3 top-3"><ArrowUpRight className="size-4" /></RoundIcon>
+              <p className={clsx('text-sm font-medium', stockF === 'out' ? 'text-white/70' : 'text-graphite')}>Agotados</p>
+              <p className="display text-4xl mt-5">{totals.out}</p>
+              <p className={clsx('text-xs mt-1', stockF === 'out' ? 'text-white/70' : 'text-graphite')}>sin ninguna talla</p>
+            </button>
+          </section>
+
           {/* Búsqueda + filtros */}
-          <div className="sticky top-0 z-20 -mx-4 md:-mx-8 px-4 md:px-8 py-2 bg-metal/95 backdrop-blur">
+          <div className="sticky top-0 z-20 -mx-5 md:-mx-8 px-5 md:px-8 py-2 bg-metal/90 backdrop-blur-md">
             <div className="flex gap-2">
               <label className="relative flex-1">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-5 text-steel" aria-hidden />
+                <Search className="absolute left-4 top-1/2 -translate-y-1/2 size-5 text-graphite" aria-hidden />
                 <input
                   type="search"
                   value={q}
                   onChange={(e) => set('q', e.target.value || null)}
-                  placeholder="Modelo, marca o color"
-                  className="w-full h-11 rounded-md border border-rule bg-plate pl-10 pr-3 focus:border-ink focus:outline-none"
+                  placeholder="Buscar modelo, marca o color"
+                  className="w-full h-12 rounded-full bg-plate shadow-soft pl-11 pr-4 font-medium placeholder:font-normal placeholder:text-steel focus:outline-none focus:ring-2 focus:ring-ink/10"
                   aria-label="Buscar en inventario"
                 />
               </label>
-              <Button variant="secondary" onClick={() => setFiltersOpen(true)} aria-label="Filtros" className="relative">
+              <button onClick={() => setFiltersOpen(true)} aria-label="Filtros" className="relative grid size-12 place-items-center rounded-full bg-ink text-white">
                 <SlidersHorizontal className="size-5" />
-                <span className="hidden sm:inline">Filtros</span>
-                {activeFilters > 0 && <span className="absolute -top-1.5 -right-1.5 rounded-full bg-cobalt text-white text-xs min-w-5 h-5 grid place-items-center">{activeFilters}</span>}
-              </Button>
+                {activeFilters > 0 && <span className="absolute -top-1 -right-1 grid min-w-5 h-5 place-items-center rounded-full bg-lime px-1 text-xs font-bold text-ink ring-2 ring-metal">{activeFilters}</span>}
+              </button>
             </div>
 
-            {/* Tallas: filtro rápido en forma de regla */}
+            {/* Tallas: filtro rápido */}
             {options.sizes.length > 0 && (
-              <div className="mt-2 -mx-4 md:mx-0 overflow-x-auto">
-                <div className="flex min-w-max px-4 md:px-0">
+              <div className="mt-2.5 -mx-5 md:mx-0 overflow-x-auto">
+                <div className="flex gap-1.5 min-w-max px-5 md:px-0">
+                  <button onClick={() => set('talla', null)} aria-pressed={!size}
+                    className={clsx('h-9 px-4 rounded-full text-sm font-semibold', !size ? 'bg-lime text-ink' : 'bg-plate text-graphite shadow-soft')}>
+                    Todas
+                  </button>
                   {options.sizes.map((s) => (
-                    <button
-                      key={s}
-                      onClick={() => set('talla', size === s ? null : s)}
-                      aria-pressed={size === s}
-                      className={clsx(
-                        'relative w-11 border-t-2 pt-2 pb-1 text-sm wide font-semibold',
-                        size === s ? 'border-cobalt bg-cobalt text-white' : 'border-ink hover:bg-ink/5',
-                      )}
-                    >
-                      <span aria-hidden className={clsx('absolute left-0 top-0 h-2 w-px', size === s ? 'bg-white' : 'bg-ink')} />
+                    <button key={s} onClick={() => set('talla', size === s ? null : s)} aria-pressed={size === s}
+                      className={clsx('h-9 min-w-11 px-3 rounded-full text-sm font-bold tabular-nums', size === s ? 'bg-lime text-ink' : 'bg-plate text-ink/70 shadow-soft')}>
                       {s}
                     </button>
                   ))}
@@ -135,25 +162,19 @@ export default function Inventory() {
               </div>
             )}
 
-            {activeFilters > 0 && (
-              <div className="flex flex-wrap gap-2 mt-2">
+            {(color || category || gender) && (
+              <div className="flex flex-wrap gap-2 mt-2.5">
                 {color && <Chip onClear={() => set('color', null)}>{color}</Chip>}
-                {size && <Chip onClear={() => set('talla', null)}>Talla {size}</Chip>}
                 {category && <Chip onClear={() => set('cat', null)}>{category}</Chip>}
                 {gender && <Chip onClear={() => set('gen', null)}>{gender}</Chip>}
-                {stockF !== 'all' && <Chip onClear={() => set('stock', null)}>{STOCK_LABEL[stockF]}</Chip>}
               </div>
             )}
           </div>
 
-          {totals.low > 0 && stockF === 'all' && !activeFilters && (
-            <button onClick={() => set('stock', 'low')} className="mt-2 w-full text-left rounded-md border border-signal/30 bg-signal/5 px-4 py-3 text-sm">
-              <span className="font-semibold text-signal">{totals.low} {totals.low === 1 ? 'zapato tiene' : 'zapatos tienen'} tallas con un solo par.</span>{' '}
-              <span className="text-graphite">Ver cuáles</span>
-            </button>
-          )}
-
-          <p className="text-sm text-graphite mt-3 mb-2" aria-live="polite">{filtered.length} {filtered.length === 1 ? 'resultado' : 'resultados'}</p>
+          <div className="flex items-baseline justify-between mt-4 mb-3">
+            <h2 className="text-lg font-bold">{stockF === 'all' ? 'Todos los zapatos' : STOCK_LABEL[stockF]}</h2>
+            <span className="text-sm text-graphite" aria-live="polite">{filtered.length} {filtered.length === 1 ? 'resultado' : 'resultados'}</span>
+          </div>
 
           <ul className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
             {filtered.map((i) => <InventoryCard key={i.variant_id} item={i} currency={store.currency} />)}
@@ -212,15 +233,20 @@ const STOCK_LABEL: Record<StockFilter, string> = { all: 'Todos', available: 'Con
 function InventoryCard({ item, currency }: { item: InventoryItem; currency: string }) {
   return (
     <li>
-      <Link to={`/inventario/${item.variant_id}`} className="group block rounded-md bg-plate border border-rule overflow-hidden hover:border-graphite focus-visible:border-ink">
-        <ShoePhoto path={item.photo_path} alt={`${item.name} ${item.color_name}`} className="aspect-square" />
-        <div className="p-3">
-          <h3 className="font-semibold leading-tight line-clamp-2">{item.name}</h3>
-          <div className="flex items-center gap-1.5 text-sm text-graphite mt-0.5">
-            <ColorDot hex={item.color_hex} className="size-3" />
-            <span className="truncate">{item.color_name}{item.brand ? ` · ${item.brand}` : ''}</span>
+      <Link to={`/inventario/${item.variant_id}`} className="group block card p-2 transition-transform active:scale-[0.98]">
+        <div className="relative">
+          <ShoePhoto path={item.photo_path} alt={`${item.name} ${item.color_name}`} className="aspect-square rounded-md" />
+          <span className="absolute left-2 top-2 inline-flex items-center gap-1.5 rounded-full bg-plate/90 backdrop-blur px-2 h-7 text-xs font-semibold">
+            <ColorDot hex={item.color_hex} className="size-3" />{item.color_name}
+          </span>
+          <RoundIcon tone="ink" className="absolute right-2 bottom-2 size-8 opacity-0 group-hover:opacity-100 transition-opacity"><ArrowUpRight className="size-4" /></RoundIcon>
+        </div>
+        <div className="px-1.5 pt-2.5 pb-1.5">
+          <h3 className="font-bold leading-tight line-clamp-1">{item.name}</h3>
+          <div className="flex items-baseline justify-between gap-2 mt-0.5">
+            <span className="text-sm text-graphite truncate">{item.brand ?? item.category ?? '\u00a0'}</span>
+            <span className="font-bold tabular-nums shrink-0">{money(item.price, currency)}</span>
           </div>
-          <div className="mt-1.5 font-semibold tabular-nums">{money(item.price, currency)}</div>
           <div className="mt-2"><SizeStrip stock={item.sizes} /></div>
         </div>
       </Link>
@@ -240,7 +266,7 @@ function Chip({ children, onClear }: { children: React.ReactNode; onClear: () =>
 function FilterGroup({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <fieldset>
-      <legend className="font-semibold mb-2">{title}</legend>
+      <legend className="font-bold mb-2.5">{title}</legend>
       <div className="flex flex-wrap gap-2">{children}</div>
     </fieldset>
   )
@@ -252,7 +278,7 @@ function Option({ active, onClick, children }: { active: boolean; onClick: () =>
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={clsx('inline-flex items-center gap-2 rounded-md border h-10 px-3 text-sm', active ? 'border-cobalt bg-cobalt text-white' : 'border-rule bg-plate hover:border-graphite')}
+      className={clsx('inline-flex items-center gap-2 rounded-full h-10 px-4 text-sm font-semibold', active ? 'bg-ink text-white' : 'bg-mist text-ink/80 hover:bg-rule')}
     >
       {children}
     </button>

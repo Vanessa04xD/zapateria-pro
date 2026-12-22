@@ -37,7 +37,7 @@ export function VariantEditor({
   }
 
   return (
-    <section className="rounded-lg border border-rule bg-plate">
+    <section className="card">
       <div className="flex items-center justify-between px-4 pt-4">
         <h3 className="font-semibold flex items-center gap-2">
           <ColorDot hex={value.color_hex} className="size-4" />
@@ -99,17 +99,17 @@ export function VariantEditor({
           </div>
           <div className="flex flex-wrap gap-2 mb-3">
             {SIZE_PRESETS.map((p) => (
-              <button key={p.label} type="button" onClick={() => applyPreset(p.sizes)} className="h-8 rounded-md border border-rule px-3 text-sm hover:border-ink">
+              <button key={p.label} type="button" onClick={() => applyPreset(p.sizes)} className="h-9 rounded-full bg-mist px-4 text-sm font-semibold hover:bg-rule">
                 + {p.label} <span className="text-graphite">{p.sizes[0]}–{p.sizes[p.sizes.length - 1]}</span>
               </button>
             ))}
           </div>
 
           {sizes.length > 0 && (
-            <ul className="divide-y divide-rule border-y border-rule mb-3">
+            <ul className="divide-y divide-rule mb-3">
               {sizes.map((s) => (
                 <li key={s} className="flex items-center gap-3 py-2">
-                  <span className="w-12 wide font-semibold text-lg">{s}</span>
+                  <span className="grid size-11 place-items-center rounded-md bg-mist font-bold text-lg">{s}</span>
                   <Stepper value={value.stock[s]} onChange={(n) => setStock(s, n)} label={`Pares talla ${s}`} />
                   <button type="button" onClick={() => removeSize(s)} className="ml-auto p-2 text-steel hover:text-signal" aria-label={`Quitar talla ${s}`}>
                     <Trash2 className="size-4" />
@@ -130,7 +130,7 @@ export function VariantEditor({
               aria-label="Agregar talla"
               maxLength={10}
             />
-            <button type="button" onClick={addCustom} className="h-11 px-4 rounded-md border border-rule bg-plate hover:border-ink inline-flex items-center gap-1">
+            <button type="button" onClick={addCustom} className="h-12 px-5 rounded-full bg-ink text-white font-semibold inline-flex items-center gap-1">
               <Plus className="size-4" /> Talla
             </button>
           </div>

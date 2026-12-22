@@ -1,27 +1,35 @@
-@import "@fontsource-variable/archivo/wdth.css";
+@import "@fontsource-variable/urbanist";
 @import "tailwindcss";
 
 /*
-  Horma — sistema visual
-  Inspirado en el medidor de pies de zapatería (aluminio, grabado negro, marcas rojas).
-  Lo memorable: la regla de tallas. Todo lo demás es sobrio.
+  Horma — sistema visual v2
+  Suave y premium: fondo frío claro, tarjetas blancas muy redondeadas sin bordes,
+  acción principal negra en píldora, acentos lima (acción/positivo) y lavanda/cobalto (información).
 */
 @theme {
-  --font-sans: "Archivo Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Urbanist Variable", ui-sans-serif, system-ui, sans-serif;
 
-  --color-metal: #EEF0F2;     /* fondo: aluminio claro */
-  --color-plate: #FFFFFF;     /* superficies */
-  --color-ink: #1B2330;       /* texto y acción principal */
-  --color-graphite: #5B6472;  /* texto secundario */
-  --color-rule: #D5D9DF;      /* líneas y bordes */
-  --color-steel: #A9B0BA;     /* deshabilitado, marcas menores */
-  --color-signal: #D7372F;    /* marcas de la regla, poco stock, errores */
-  --color-cobalt: #2747C9;    /* selección y enlaces */
-  --color-ok: #1F7A4D;        /* confirmaciones */
+  --color-metal: #EDF0F5;     /* fondo de la app */
+  --color-plate: #FFFFFF;     /* tarjetas */
+  --color-mist: #F5F7FA;      /* superficies dentro de tarjetas */
+  --color-ink: #121316;       /* texto y acción principal */
+  --color-graphite: #7C8291;  /* texto secundario */
+  --color-rule: #E6E9F0;      /* separadores */
+  --color-steel: #B9BEC9;     /* deshabilitado */
+  --color-lime: #D8F65C;      /* acento de acción */
+  --color-lavender: #DCE0FF;  /* acento suave */
+  --color-periwinkle: #9DA8F7;
+  --color-cobalt: #3B5BF6;    /* selección, tarjeta destacada */
+  --color-signal: #F04E45;    /* poco stock, errores */
+  --color-ok: #1E9E66;
 
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 16px;
+  --radius-sm: 12px;
+  --radius-md: 16px;
+  --radius-lg: 24px;
+  --radius-xl: 28px;
+
+  --shadow-soft: 0 1px 2px rgb(18 19 22 / 0.04), 0 8px 24px -8px rgb(18 19 22 / 0.08);
+  --shadow-float: 0 12px 32px -8px rgb(18 19 22 / 0.35);
 }
 
 @layer base {
@@ -30,23 +38,21 @@
     @apply bg-metal text-ink font-sans antialiased;
     font-feature-settings: "tnum" 1;
   }
-  h1, h2, h3 { font-stretch: 118%; letter-spacing: -0.01em; }
+  h1, h2, h3 { letter-spacing: -0.02em; }
   :focus-visible { outline: 2px solid var(--color-cobalt); outline-offset: 2px; }
   input, select, textarea, button { font: inherit; }
 }
 
-@utility wide { font-stretch: 125%; }
-@utility narrow { font-stretch: 85%; }
-@utility safe-bottom { padding-bottom: max(env(safe-area-inset-bottom), 0.5rem); }
-
-/* Fondo de regla: marcas finas cada 8px, mayores cada 40px */
-@utility ruler-ticks {
-  background-image:
-    linear-gradient(to right, var(--color-ink) 1px, transparent 1px),
-    linear-gradient(to right, var(--color-steel) 1px, transparent 1px);
-  background-size: 40px 10px, 8px 5px;
-  background-repeat: repeat-x;
-  background-position: 0 0, 0 0;
+/* Tarjeta base: blanca, redondeada, sombra suave, sin borde */
+@utility card { background: var(--color-plate); border-radius: var(--radius-lg); box-shadow: var(--shadow-soft); }
+/* Números grandes */
+@utility display { font-weight: 700; letter-spacing: -0.035em; line-height: 1; }
+/* Compatibilidad: antes era ancho de fuente; ahora peso y tracking */
+@utility wide { letter-spacing: -0.02em; }
+@utility safe-bottom { padding-bottom: max(env(safe-area-inset-bottom), 0.75rem); }
+/* Rayado para tallas agotadas */
+@utility hatch {
+  background-image: repeating-linear-gradient(135deg, var(--color-rule) 0 2px, transparent 2px 7px);
 }
 
 @media (prefers-reduced-motion: reduce) {
