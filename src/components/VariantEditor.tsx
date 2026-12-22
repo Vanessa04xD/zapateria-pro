@@ -41,7 +41,7 @@ export function VariantEditor({
       <div className="flex items-center justify-between px-4 pt-4">
         <h3 className="font-semibold flex items-center gap-2">
           <ColorDot hex={value.color_hex} className="size-4" />
-          {value.color_name || `Color ${index + 1}`}
+          <span><span className="text-graphite font-medium">Color {index + 1} · </span>{value.color_name || 'elige el color'}</span>
         </h3>
         {onRemove && (
           <button type="button" onClick={onRemove} className="p-2 -mr-2 text-graphite hover:text-signal" aria-label="Quitar este color">
@@ -83,7 +83,7 @@ export function VariantEditor({
 
         {/* Fotos */}
         <div>
-          <span className="block text-sm font-medium mb-2">Fotos</span>
+          <span className="block text-sm font-semibold mb-2">Fotos de {value.color_name || 'este color'}</span>
           <PhotoPicker
             files={value.photos}
             onChange={(photos) => onChange({ ...value, photos })}
@@ -94,7 +94,7 @@ export function VariantEditor({
         {/* Tallas */}
         <div>
           <div className="flex items-baseline justify-between mb-2">
-            <span className="text-sm font-medium">Pares por talla</span>
+            <span className="text-sm font-semibold">Tallas en {value.color_name || 'este color'}</span>
             <span className="text-sm text-graphite tabular-nums">{pairs} {pairs === 1 ? 'par' : 'pares'}</span>
           </div>
           <div className="flex flex-wrap gap-2 mb-3">

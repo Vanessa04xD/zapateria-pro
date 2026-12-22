@@ -4,7 +4,7 @@ import clsx from 'clsx'
 import { ArrowUpRight, Plus, Search, SlidersHorizontal, X } from 'lucide-react'
 import { useStore } from '../lib/session'
 import { useInventory } from '../lib/queries'
-import { money, sortSizes } from '../lib/format'
+import { codeLabel, money, sortSizes } from '../lib/format'
 import type { InventoryItem } from '../lib/types'
 import { PageHeader } from '../components/AppShell'
 import { Button, ColorDot, EmptyState, PageLoader, RoundIcon, Sheet, ShoePhoto } from '../components/ui'
@@ -54,7 +54,7 @@ export default function Inventory() {
     const needle = q.trim().toLowerCase()
     return data.filter((i) => {
       if (!i.active) return false
-      if (needle && !`${i.name} ${i.brand ?? ''} ${i.color_name} ${i.category ?? ''}`.toLowerCase().includes(needle)) return false
+      if (needle && !`${i.name} ${i.brand ?? ''} ${i.color_name} ${i.category ?? ''} ${codeLabel(i.code)} ${i.code}`.toLowerCase().includes(needle)) return false
       if (color && i.color_name !== color) return false
       if (size && !((i.sizes[size] ?? 0) > 0)) return false
       if (category && i.category !== category) return false
@@ -133,7 +133,7 @@ export default function Inventory() {
                   type="search"
                   value={q}
                   onChange={(e) => set('q', e.target.value || null)}
-                  placeholder="Buscar modelo, marca o color"
+                  placeholder="Buscar tipo, marca, color o #código"
                   className="w-full h-12 rounded-full bg-plate shadow-soft pl-11 pr-4 font-medium placeholder:font-normal placeholder:text-steel focus:outline-none focus:ring-2 focus:ring-ink/10"
                   aria-label="Buscar en inventario"
                 />
@@ -244,7 +244,7 @@ function InventoryCard({ item, currency }: { item: InventoryItem; currency: stri
         <div className="px-1.5 pt-2.5 pb-1.5">
           <h3 className="font-bold leading-tight line-clamp-1">{item.name}</h3>
           <div className="flex items-baseline justify-between gap-2 mt-0.5">
-            <span className="text-sm text-graphite truncate">{item.brand ?? item.category ?? '\u00a0'}</span>
+            <span className="text-sm text-graphite truncate">{codeLabel(item.code)}</span>
             <span className="font-bold tabular-nums shrink-0">{money(item.price, currency)}</span>
           </div>
           <div className="mt-2"><SizeStrip stock={item.sizes} /></div>

@@ -4,7 +4,8 @@ import { toast } from 'sonner'
 import QRCode from 'qrcode'
 import { Copy, ExternalLink, LogOut, Share2 } from 'lucide-react'
 import { useSession, useStore } from '../lib/session'
-import { reindexPhotos, useUpdateStore } from '../lib/queries'
+import { reindexPhotos, reprocessPhotos, useUpdateStore } from '../lib/queries'
+import { setStudioEnabled, useStudioEnabled, useStudioStatus, warmUpStudio } from '../lib/studio'
 import { useModelStatus, warmUpModel, EMBED_MODEL } from '../lib/embeddings'
 import { errorMessage } from '../lib/supabase'
 import { PageHeader } from '../components/AppShell'
@@ -18,6 +19,9 @@ export default function Settings() {
   const [f, setF] = useState({ name: store.name, whatsapp: store.whatsapp ?? '', address: store.address ?? '' })
   const [qr, setQr] = useState<string>('')
   const [reindex, setReindex] = useState<{ done: number; total: number } | null>(null)
+  const [reproc, setReproc] = useState<{ done: number; total: number } | null>(null)
+  const studio = useStudioStatus()
+  const studioOn = useStudioEnabled()
 
   const catalogUrl = `${location.origin}/c/${store.slug}`
 
@@ -45,6 +49,14 @@ export default function Settings() {
   }
 
   const isOwner = current?.role === 'owner'
+
+  const runReprocess = async () => {
+    try {
+      setReproc({ done: 0, total: 0 })
+      const r = await reprocessPhotos(store.id, (done, total) => setReproc({ done, total }))
+      toast.success(r.total ? `${r.improved} de ${r.total} fotos quedaron con fondo de estudio` : 'Todas las fotos ya estaban procesadas')
+    } catch (e) { toast.error(errorMessage(e)) } finally { setReproc(null) }
+  }
 
   return (
     <div className="max-w-2xl mx-auto">
@@ -85,6 +97,33 @@ export default function Settings() {
             <Button onClick={save} loading={update.isPending}>Guardar datos</Button>
           </section>
         )}
+
+        {/* Estudio de fotos */}
+        <section className="card p-5">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <h2 className="font-bold text-lg">Estudio de fotos</h2>
+              <p className="text-sm text-graphite mt-1">Quita el fondo de cada foto y pone el zapato centrado sobre un fondo limpio. Así todo el inventario y el catálogo se ven iguales.</p>
+            </div>
+            <input type="checkbox" className="mt-1 size-6 accent-ink shrink-0" checked={studioOn} onChange={(e) => { setStudioEnabled(e.target.checked); if (e.target.checked) warmUpStudio() }} aria-label="Estudio de fotos activado" />
+          </div>
+          {studioOn && (
+            <>
+              <p className="text-sm mt-3 font-medium">
+                {studio.state === 'ready' && 'Listo en este dispositivo.'}
+                {studio.state === 'loading' && `Preparando en este dispositivo: ${Math.round(studio.progress * 100)}%`}
+                {studio.state === 'idle' && 'Se prepara la primera vez que tomas una foto. Mejor con WiFi.'}
+                {studio.state === 'error' && <span className="text-signal">No se pudo preparar: {studio.error}</span>}
+              </p>
+              <div className="flex flex-wrap gap-2 mt-3">
+                {studio.state !== 'ready' && <Button variant="secondary" size="sm" onClick={warmUpStudio} loading={studio.state === 'loading'}>Preparar ahora</Button>}
+                <Button variant="secondary" size="sm" onClick={runReprocess} loading={!!reproc}>
+                  {reproc ? `Procesando ${reproc.done}/${reproc.total || '…'}` : 'Procesar fotos anteriores'}
+                </Button>
+              </div>
+            </>
+          )}
+        </section>
 
         {/* Búsqueda por foto */}
         <section className="card p-4">

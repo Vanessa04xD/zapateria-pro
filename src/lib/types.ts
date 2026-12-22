@@ -35,12 +35,15 @@ export interface InventoryItem {
   photo_path: string | null
   sizes: Record<string, number>
   total_qty: number
+  code: number
+  custom_name: string | null
 }
 
 export interface Product {
   id: string
   store_id: string
-  name: string
+  code: number
+  name: string | null
   brand: string | null
   category: string | null
   gender: string | null
@@ -54,6 +57,7 @@ export interface VariantPhoto {
   id: string
   variant_id: string
   storage_path: string
+  original_path: string | null
   is_primary: boolean
 }
 
@@ -104,6 +108,7 @@ export interface CartLine {
 export interface CatalogItem {
   variant_id: string
   product_id: string
+  code: number
   name: string
   brand: string | null
   category: string | null

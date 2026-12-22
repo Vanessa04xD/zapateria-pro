@@ -76,3 +76,14 @@ export const COLOR_SWATCHES: { name: string; hex: string }[] = [
 
 export const CATEGORIES = ['Tenis', 'Casual', 'Formal', 'Sandalia', 'Bota', 'Tacón', 'Escolar', 'Deportivo']
 export const GENDERS = ['Dama', 'Caballero', 'Niña', 'Niño', 'Unisex']
+
+/** Nombre a mostrar: el nombre propio si existe; si no, la nomenclatura estándar. Igual que product_display_name() en la base. */
+export function displayName(p: { name?: string | null; category?: string | null; gender?: string | null; brand?: string | null }): string {
+  const own = p.name?.trim()
+  if (own) return own
+  return [p.category || 'Zapato', p.gender, p.brand].filter(Boolean).join(' ')
+}
+
+export function codeLabel(code: number | null | undefined): string {
+  return code ? `#${String(code).padStart(4, '0')}` : ''
+}

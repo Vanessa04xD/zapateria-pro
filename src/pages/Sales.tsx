@@ -3,7 +3,7 @@ import { toast } from 'sonner'
 import clsx from 'clsx'
 import { useStore } from '../lib/session'
 import { useSales, useVoidSale } from '../lib/queries'
-import { PAYMENT_LABEL, money, relativeDay } from '../lib/format'
+import { PAYMENT_LABEL, displayName, money, relativeDay } from '../lib/format'
 import { errorMessage } from '../lib/supabase'
 import { PageHeader } from '../components/AppShell'
 import { Button, EmptyState, PageLoader } from '../components/ui'
@@ -35,7 +35,7 @@ export default function Sales() {
       byPay[s.payment_method] = (byPay[s.payment_method] ?? 0) + Number(s.total)
       s.items.forEach((i) => {
         pairs += i.qty
-        const k = i.variant.product.name
+        const k = displayName(i.variant.product)
         models.set(k, (models.get(k) ?? 0) + i.qty)
       })
     })
@@ -97,7 +97,7 @@ export default function Sales() {
                       <span className="grid size-11 place-items-center rounded-full bg-mist text-sm font-bold shrink-0">#{s.number}</span>
                       <span className="flex-1 min-w-0">
                         <span className={clsx('block truncate', s.status === 'voided' && 'line-through text-graphite')}>
-                          {s.items.map((i) => `${i.variant.product.name} ${i.size}`).join(', ')}
+                          {s.items.map((i) => `${displayName(i.variant.product)} ${i.size}`).join(', ')}
                         </span>
                         <span className="text-sm text-graphite">{relativeDay(s.created_at)} · {PAYMENT_LABEL[s.payment_method]}{s.status === 'voided' ? ' · Anulada' : ''}</span>
                       </span>
@@ -107,7 +107,7 @@ export default function Sales() {
                       <div className="px-4 pb-4">
                         <ul className="text-sm space-y-1 mb-3">
                           {s.items.map((i) => (
-                            <li key={i.id} className="flex justify-between"><span>{i.qty} × {i.variant.product.name} ({i.variant.color_name}, {i.size})</span><span className="tabular-nums">{money(i.qty * i.unit_price, store.currency)}</span></li>
+                            <li key={i.id} className="flex justify-between"><span>{i.qty} × {displayName(i.variant.product)} ({i.variant.color_name}, {i.size})</span><span className="tabular-nums">{money(i.qty * i.unit_price, store.currency)}</span></li>
                           ))}
                         </ul>
                         {s.customer_name && <p className="text-sm text-graphite mb-3">Cliente: {s.customer_name}</p>}

@@ -1,20 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
-import { Camera, ImagePlus, X } from 'lucide-react'
+import { Camera, ImagePlus, Sparkles, X } from 'lucide-react'
+import { processPhoto, studioEnabled, useStudioStatus, warmUpStudio } from '../lib/studio'
+import { Spinner } from './ui'
 
 /**
- * Captura de fotos. En el teléfono abre la cámara trasera directamente;
- * en escritorio abre el selector de archivos.
+ * Captura de fotos. En el teléfono abre la cámara trasera; en escritorio, el selector de archivos.
+ * Cada foto se procesa al momento (fondo limpio) para que veas cómo va a quedar antes de guardar.
  */
 export function PhotoPicker({ files, onChange, max = 4, hint }: { files: Blob[]; onChange: (f: Blob[]) => void; max?: number; hint?: string }) {
   const camRef = useRef<HTMLInputElement>(null)
   const galRef = useRef<HTMLInputElement>(null)
-  const [urls, setUrls] = useState<string[]>([])
+  const studio = useStudioStatus()
 
-  useEffect(() => {
-    const u = files.map((f) => URL.createObjectURL(f))
-    setUrls(u)
-    return () => u.forEach((x) => URL.revokeObjectURL(x))
-  }, [files])
+  useEffect(() => { warmUpStudio() }, [])
 
   const add = (list: FileList | null) => {
     if (!list) return
@@ -23,37 +21,20 @@ export function PhotoPicker({ files, onChange, max = 4, hint }: { files: Blob[];
 
   return (
     <div>
-      <div className="grid grid-cols-4 gap-2">
-        {urls.map((u, i) => (
-          <div key={u} className="relative aspect-square rounded-md overflow-hidden bg-mist">
-            <img src={u} alt={`Foto ${i + 1}`} className="size-full object-cover" />
-            {i === 0 && <span className="absolute left-1.5 bottom-1.5 rounded-full bg-lime px-2 py-0.5 text-[0.65rem] font-bold text-ink">Principal</span>}
-            <button
-              type="button"
-              onClick={() => onChange(files.filter((_, j) => j !== i))}
-              className="absolute right-1 top-1 rounded-full bg-ink/70 p-1 text-white"
-              aria-label={`Quitar foto ${i + 1}`}
-            >
-              <X className="size-3.5" />
-            </button>
-          </div>
+      <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+        {files.map((f, i) => (
+          <Thumb key={i + '-' + f.size} file={f} primary={i === 0} onRemove={() => onChange(files.filter((_, j) => j !== i))} index={i} />
         ))}
         {files.length < max && (
           <>
-            <button
-              type="button"
-              onClick={() => camRef.current?.click()}
-              className="aspect-square rounded-md bg-ink text-white flex flex-col items-center justify-center gap-1 font-semibold"
-            >
+            <button type="button" onClick={() => camRef.current?.click()}
+              className="aspect-square rounded-md bg-ink text-white flex flex-col items-center justify-center gap-1 font-semibold">
               <Camera className="size-6" />
               <span className="text-xs">Tomar foto</span>
             </button>
             {files.length === 0 && (
-              <button
-                type="button"
-                onClick={() => galRef.current?.click()}
-                className="aspect-square rounded-md bg-mist flex flex-col items-center justify-center gap-1 font-semibold text-ink/70 hover:bg-rule"
-              >
+              <button type="button" onClick={() => galRef.current?.click()}
+                className="aspect-square rounded-md bg-mist flex flex-col items-center justify-center gap-1 font-semibold text-ink/70 hover:bg-rule">
                 <ImagePlus className="size-6" />
                 <span className="text-xs">Galería</span>
               </button>
@@ -61,9 +42,52 @@ export function PhotoPicker({ files, onChange, max = 4, hint }: { files: Blob[];
           </>
         )}
       </div>
+      {studioEnabled() && studio.state === 'loading' && studio.progress < 1 && (
+        <p className="text-sm text-cobalt font-medium mt-2 flex items-center gap-1.5">
+          <Sparkles className="size-4" /> Preparando el estudio de fotos: {Math.round(studio.progress * 100)}% (solo la primera vez)
+        </p>
+      )}
       {hint && <p className="text-sm text-graphite mt-2">{hint}</p>}
       <input ref={camRef} type="file" accept="image/*" capture="environment" className="sr-only" onChange={(e) => { add(e.target.files); e.target.value = '' }} />
       <input ref={galRef} type="file" accept="image/*" multiple className="sr-only" onChange={(e) => { add(e.target.files); e.target.value = '' }} />
+    </div>
+  )
+}
+
+function Thumb({ file, primary, onRemove, index }: { file: Blob; primary: boolean; onRemove: () => void; index: number }) {
+  const [url, setUrl] = useState<string | null>(null)
+  const [state, setState] = useState<'working' | 'clean' | 'original'>('working')
+
+  useEffect(() => {
+    let alive = true
+    let created: string | null = null
+    const raw = URL.createObjectURL(file)
+    setUrl(raw)
+    setState('working')
+    processPhoto(file).then(({ blob, processed }) => {
+      if (!alive) return
+      created = URL.createObjectURL(blob)
+      setUrl(created)
+      setState(processed ? 'clean' : 'original')
+    })
+    return () => { alive = false; URL.revokeObjectURL(raw); if (created) URL.revokeObjectURL(created) }
+  }, [file])
+
+  return (
+    <div className="relative aspect-square rounded-md overflow-hidden bg-mist">
+      {url && <img src={url} alt={`Foto ${index + 1}`} className="size-full object-cover" />}
+      {state === 'working' && (
+        <div className="absolute inset-0 grid place-items-center bg-plate/60 backdrop-blur-[2px]">
+          <span className="flex flex-col items-center gap-1 text-xs font-semibold"><Spinner className="size-5 text-ink" />Limpiando fondo</span>
+        </div>
+      )}
+      <div className="absolute left-1.5 bottom-1.5 flex gap-1">
+        {primary && <span className="rounded-full bg-lime px-2 py-0.5 text-[0.65rem] font-bold text-ink">Principal</span>}
+        {state === 'clean' && <span className="rounded-full bg-ink/80 px-1.5 py-0.5 text-[0.65rem] font-bold text-white inline-flex items-center gap-0.5"><Sparkles className="size-3" />Estudio</span>}
+      </div>
+      <button type="button" onClick={onRemove} className="absolute right-1.5 top-1.5 grid size-7 place-items-center rounded-full bg-ink/70 text-white" aria-label={`Quitar foto ${index + 1}`}>
+        <X className="size-3.5" />
+      </button>
     </div>
   )
 }

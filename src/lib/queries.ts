@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase, PHOTO_BUCKET } from './supabase'
 import { embedImage, toPgVector, EMBED_MODEL } from './embeddings'
 import { prepareImage, extFor } from './image'
+import { processPhoto, processForSearch } from './studio'
 import type {
   CartLine, Catalog, InventoryItem, Movement, MovementKind, PaymentMethod, Product, Sale, SaleItemRow, Store, VariantPhoto,
 } from './types'
@@ -26,7 +27,9 @@ export function useInventory(storeId: string) {
 export interface VariantDetail {
   variant: { id: string; store_id: string; product_id: string; color_name: string; color_hex: string | null; price: number | null; active: boolean }
   product: Product
-  siblings: { id: string; color_name: string; color_hex: string | null }[]
+  siblings: { id: string; color_name: string; color_hex: string | null; active: boolean }[]
+  /** Existencias de todos los colores del modelo: { variantId: { talla: pares } } */
+  matrix: Record<string, Record<string, number>>
   photos: VariantPhoto[]
   stock: Record<string, number>
   movements: Movement[]
@@ -41,13 +44,19 @@ export function useVariant(variantId: string | undefined) {
       if (error) throw error
       const [product, siblings, photos, stock, movements] = await Promise.all([
         supabase.from('products').select('*').eq('id', variant.product_id).single(),
-        supabase.from('variants').select('id, color_name, color_hex').eq('product_id', variant.product_id).order('created_at'),
-        supabase.from('variant_photos').select('id, variant_id, storage_path, is_primary').eq('variant_id', variantId!).order('is_primary', { ascending: false }).order('created_at'),
+        supabase.from('variants').select('id, color_name, color_hex, active').eq('product_id', variant.product_id).order('created_at'),
+        supabase.from('variant_photos').select('id, variant_id, storage_path, original_path, is_primary').eq('variant_id', variantId!).order('is_primary', { ascending: false }).order('created_at'),
         supabase.from('variant_stock').select('size, qty').eq('variant_id', variantId!),
         supabase.from('stock_movements').select('*').eq('variant_id', variantId!).order('created_at', { ascending: false }).limit(50),
       ])
       for (const r of [product, siblings, photos, stock, movements]) if (r.error) throw r.error
+      const ids = (siblings.data ?? []).map((s) => s.id)
+      const { data: all, error: mErr } = await supabase.from('variant_stock').select('variant_id, size, qty').in('variant_id', ids)
+      if (mErr) throw mErr
+      const matrix: Record<string, Record<string, number>> = Object.fromEntries(ids.map((id) => [id, {}]))
+      for (const r of all ?? []) matrix[r.variant_id][r.size] = r.qty
       return {
+        matrix,
         variant,
         product: product.data as Product,
         siblings: siblings.data ?? [],
@@ -61,19 +70,28 @@ export function useVariant(variantId: string | undefined) {
 
 // ---------------------------------------------------------------- Fotos
 
-/** Sube una foto, calcula su embedding y la registra. Si el modelo falla, la foto se guarda igual. */
+/**
+ * Guarda una foto: la versión de estudio (sin fondo) para mostrar y comparar,
+ * y la original aparte. Si el modelo de búsqueda falla, la foto se guarda igual.
+ */
 async function savePhoto(storeId: string, variantId: string, file: Blob, isPrimary: boolean) {
-  const blob = await prepareImage(file)
-  const path = `${storeId}/${variantId}/${crypto.randomUUID()}.${extFor(blob)}`
-  const [upload, embedding] = await Promise.all([
+  const [{ blob, processed }, original] = await Promise.all([processPhoto(file), prepareImage(file, 1600, 0.85)])
+  const id = crypto.randomUUID()
+  const path = `${storeId}/${variantId}/${id}.${extFor(blob)}`
+  const originalPath = processed ? `${storeId}/${variantId}/${id}-original.${extFor(original)}` : null
+  const [upload, embedding, upOrig] = await Promise.all([
     supabase.storage.from(PHOTO_BUCKET).upload(path, blob, { contentType: blob.type, cacheControl: '31536000' }),
     embedImage(blob).catch(() => null),
+    originalPath
+      ? supabase.storage.from(PHOTO_BUCKET).upload(originalPath, original, { contentType: original.type, cacheControl: '31536000' })
+      : Promise.resolve({ error: null }),
   ])
   if (upload.error) throw upload.error
   const { error } = await supabase.from('variant_photos').insert({
     store_id: storeId,
     variant_id: variantId,
     storage_path: path,
+    original_path: upOrig.error ? null : originalPath,
     is_primary: isPrimary,
     embedding: embedding ? toPgVector(embedding) : null,
     model: embedding ? EMBED_MODEL : null,
@@ -106,7 +124,7 @@ export function useDeletePhoto(storeId: string, variantId: string) {
     mutationFn: async (photo: VariantPhoto) => {
       const { error } = await supabase.from('variant_photos').delete().eq('id', photo.id)
       if (error) throw error
-      await supabase.storage.from(PHOTO_BUCKET).remove([photo.storage_path])
+      await supabase.storage.from(PHOTO_BUCKET).remove([photo.storage_path, ...(photo.original_path ? [photo.original_path] : [])])
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['variant', variantId] })
@@ -132,6 +150,37 @@ export async function reindexPhotos(storeId: string, onProgress: (done: number, 
     onProgress(i + 1, rows.length)
   }
   return rows.length
+}
+
+/**
+ * Pasa por el estudio las fotos que se subieron sin procesar (por ejemplo, antes de esta función).
+ * La foto anterior queda como original; la nueva se usa para mostrar y para la búsqueda.
+ */
+export async function reprocessPhotos(storeId: string, onProgress: (done: number, total: number) => void) {
+  const { data, error } = await supabase.from('variant_photos').select('id, variant_id, storage_path').eq('store_id', storeId).is('original_path', null)
+  if (error) throw error
+  const rows = data ?? []
+  let done = 0, improved = 0
+  for (const r of rows) {
+    const { data: file, error: dlErr } = await supabase.storage.from(PHOTO_BUCKET).download(r.storage_path)
+    if (!dlErr && file) {
+      const { blob, processed } = await processPhoto(file)
+      if (processed) {
+        const path = `${storeId}/${r.variant_id}/${crypto.randomUUID()}.${extFor(blob)}`
+        const up = await supabase.storage.from(PHOTO_BUCKET).upload(path, blob, { contentType: blob.type, cacheControl: '31536000' })
+        if (!up.error) {
+          const emb = await embedImage(blob).catch(() => null)
+          await supabase.from('variant_photos').update({
+            storage_path: path, original_path: r.storage_path,
+            ...(emb ? { embedding: toPgVector(emb), model: EMBED_MODEL } : {}),
+          }).eq('id', r.id)
+          improved++
+        }
+      }
+    }
+    onProgress(++done, rows.length)
+  }
+  return { total: rows.length, improved }
 }
 
 // ---------------------------------------------------------------- Alta de producto
@@ -163,7 +212,7 @@ export function useCreateProduct(storeId: string) {
         .from('products')
         .insert({
           store_id: storeId,
-          name: input.name.trim(),
+          name: input.name.trim() || null,
           brand: input.brand.trim() || null,
           category: input.category || null,
           gender: input.gender || null,
@@ -280,7 +329,7 @@ export function useStockMovement(storeId: string, variantId: string) {
 export interface PhotoMatch { item: InventoryItem; similarity: number }
 
 export async function searchByPhoto(storeId: string, file: Blob): Promise<PhotoMatch[]> {
-  const blob = await prepareImage(file, 640, 0.85)
+  const blob = await processForSearch(file)
   const embedding = await embedImage(blob)
   const { data, error } = await supabase.rpc('match_variants', {
     p_store: storeId,
@@ -337,7 +386,7 @@ export function useVoidSale(storeId: string) {
 }
 
 export interface SaleWithItems extends Sale {
-  items: (SaleItemRow & { variant: { color_name: string; product: { name: string } } })[]
+  items: (SaleItemRow & { variant: { color_name: string; product: { name: string | null; category: string | null; gender: string | null; brand: string | null; code: number } } })[]
 }
 
 export function useSales(storeId: string, fromISO: string, toISO: string) {
@@ -346,7 +395,7 @@ export function useSales(storeId: string, fromISO: string, toISO: string) {
     queryFn: async (): Promise<SaleWithItems[]> => {
       const { data, error } = await supabase
         .from('sales')
-        .select('*, items:sale_items(*, variant:variants(color_name, product:products(name)))')
+        .select('*, items:sale_items(*, variant:variants(color_name, product:products(name, category, gender, brand, code)))')
         .eq('store_id', storeId)
         .gte('created_at', fromISO)
         .lt('created_at', toISO)

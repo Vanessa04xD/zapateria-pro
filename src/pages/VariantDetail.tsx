@@ -9,8 +9,9 @@ import {
   useAddPhotos, useAddVariant, useDeletePhoto, useStockMovement, useUpdateProduct, useUpdateVariant, useVariant,
   type NewVariantInput,
 } from '../lib/queries'
-import { CATEGORIES, GENDERS, KIND_LABEL, SIZE_PRESETS, money, relativeDay, sortSizes } from '../lib/format'
+import { CATEGORIES, GENDERS, KIND_LABEL, SIZE_PRESETS, codeLabel, displayName, money, relativeDay, sortSizes } from '../lib/format'
 import { errorMessage, photoUrl } from '../lib/supabase'
+import type { VariantPhoto } from '../lib/types'
 import { SizeRuler } from '../components/SizeRuler'
 import { PhotoPicker } from '../components/PhotoPicker'
 import { VariantEditor, emptyVariant, validateVariant } from '../components/VariantEditor'
@@ -32,7 +33,8 @@ export default function VariantDetail() {
   if (isLoading) return <PageLoader />
   if (error || !data) return <EmptyState title="No encontramos este zapato" body="Puede que lo hayan eliminado." action={<Link to="/inventario"><Button>Ir al inventario</Button></Link>} />
 
-  const { product, variant, photos, stock, movements, siblings } = data
+  const { product, variant, photos, stock, movements, siblings, matrix } = data
+  const name = displayName(product)
   const price = variant.price ?? product.price
   const total = Object.values(stock).reduce((a, b) => a + Math.max(0, b), 0)
 
@@ -40,9 +42,9 @@ export default function VariantDetail() {
     if (!selected) return
     cart.add({
       variant_id: variant.id, size: selected, qty: 1, unit_price: Number(price),
-      name: product.name, color_name: variant.color_name, photo_path: photos[0]?.storage_path ?? null, max: stock[selected],
+      name, color_name: variant.color_name, photo_path: photos[0]?.storage_path ?? null, max: stock[selected],
     })
-    toast.success(`${product.name} talla ${selected} en la venta`, { action: { label: 'Ir a vender', onClick: () => nav('/vender') } })
+    toast.success(`${name} talla ${selected} en la venta`, { action: { label: 'Ir a vender', onClick: () => nav('/vender') } })
     setSelected(null)
   }
 
@@ -55,7 +57,7 @@ export default function VariantDetail() {
           <button onClick={() => setPanel('photos')} className="absolute right-4 top-4 z-10 grid size-10 place-items-center rounded-full bg-plate/90 backdrop-blur shadow-soft" aria-label="Fotos"><Camera className="size-5" /></button>
           <div className="flex snap-x snap-mandatory overflow-x-auto rounded-md bg-mist">
             {photos.length ? photos.map((p) => (
-              <img key={p.id} src={photoUrl(p.storage_path)!} alt={`${product.name} ${variant.color_name}`} className="w-full shrink-0 snap-center aspect-square object-cover" />
+              <img key={p.id} src={photoUrl(p.storage_path)!} alt={`${name} ${variant.color_name}`} className="w-full shrink-0 snap-center aspect-square object-cover" />
             )) : (
               <button onClick={() => setPanel('photos')} className="w-full aspect-square grid place-items-center text-graphite"><span className="flex flex-col items-center gap-2"><Camera className="size-8" />Agregar fotos</span></button>
             )}
@@ -71,12 +73,13 @@ export default function VariantDetail() {
         <div className="pt-4 md:pt-0 space-y-3">
           <section className="card p-5">
             <div className="flex flex-wrap gap-1.5 mb-3">
+              <Pill tone="ink">{codeLabel(product.code)}</Pill>
               {product.category && <Pill tone="lavender">{product.category}</Pill>}
               {product.gender && <Pill>{product.gender}</Pill>}
               {!(variant.active && product.active) && <Pill tone="ink">Oculto</Pill>}
             </div>
-            <h1 className="text-[1.75rem] md:text-3xl font-bold leading-tight">{product.name}</h1>
-            {product.brand && <p className="text-graphite font-medium">{product.brand}</p>}
+            <h1 className="text-[1.75rem] md:text-3xl font-bold leading-tight">{name}</h1>
+            <p className="text-graphite font-medium">Color {variant.color_name}</p>
             <div className="flex items-end justify-between mt-4">
               <div className="display text-4xl tabular-nums">{money(price, store.currency)}</div>
               <Pill tone={total === 0 ? 'signal' : 'lime'} className="h-7 px-3 text-sm">{total} {total === 1 ? 'par' : 'pares'}</Pill>
@@ -99,7 +102,7 @@ export default function VariantDetail() {
           {/* Tallas */}
           <section className="card p-5">
             <div className="flex items-baseline justify-between mb-3">
-              <h2 className="text-lg font-bold">Tallas</h2>
+              <h2 className="text-lg font-bold flex items-center gap-2">Tallas en <ColorDot hex={variant.color_hex} className="size-4" /> {variant.color_name}</h2>
               {Object.keys(stock).length > 0 && <span className="text-sm text-graphite">Toca una para venderla</span>}
             </div>
             {Object.keys(stock).length === 0 ? (
@@ -118,6 +121,8 @@ export default function VariantDetail() {
               </>
             )}
           </section>
+
+          {siblings.length > 1 && <ColorSizeMatrix siblings={siblings} matrix={matrix} current={variant.id} />}
 
           <div className="grid grid-cols-4 gap-2">
             <Action icon={PackagePlus} label="Entrada" onClick={() => setPanel('entry')} />
@@ -250,7 +255,7 @@ function AdjustSheet({ open, onClose, storeId, variantId, stock }: { open: boole
 
 // ---------------------------------------------------------------- Fotos
 
-function PhotosSheet({ open, onClose, storeId, variantId, photos }: { open: boolean; onClose: () => void; storeId: string; variantId: string; photos: { id: string; variant_id: string; storage_path: string; is_primary: boolean }[] }) {
+function PhotosSheet({ open, onClose, storeId, variantId, photos }: { open: boolean; onClose: () => void; storeId: string; variantId: string; photos: VariantPhoto[] }) {
   const add = useAddPhotos(storeId, variantId)
   const del = useDeletePhoto(storeId, variantId)
   const [files, setFiles] = useState<Blob[]>([])
@@ -289,7 +294,7 @@ function PhotosSheet({ open, onClose, storeId, variantId, photos }: { open: bool
 
 function EditSheet({ open, onClose, storeId, product, variant }: {
   open: boolean; onClose: () => void; storeId: string
-  product: { id: string; name: string; brand: string | null; category: string | null; gender: string | null; price: number; cost: number | null; description: string | null; active: boolean }
+  product: { id: string; code: number; name: string | null; brand: string | null; category: string | null; gender: string | null; price: number; cost: number | null; description: string | null; active: boolean }
   variant: { id: string; color_name: string; price: number | null; active: boolean }
 }) {
   const up = useUpdateProduct(storeId)
@@ -297,7 +302,7 @@ function EditSheet({ open, onClose, storeId, product, variant }: {
   const [f, setF] = useState({ name: '', brand: '', category: '', gender: '', price: '', cost: '', description: '', color_name: '', variantPrice: '' })
   useEffect(() => {
     if (open) setF({
-      name: product.name, brand: product.brand ?? '', category: product.category ?? '', gender: product.gender ?? '',
+      name: product.name ?? '', brand: product.brand ?? '', category: product.category ?? '', gender: product.gender ?? '',
       price: String(product.price), cost: product.cost != null ? String(product.cost) : '', description: product.description ?? '',
       color_name: variant.color_name, variantPrice: variant.price != null ? String(variant.price) : '',
     })
@@ -307,7 +312,7 @@ function EditSheet({ open, onClose, storeId, product, variant }: {
   const save = async () => {
     try {
       await up.mutateAsync({ id: product.id, patch: {
-        name: f.name.trim(), brand: f.brand.trim() || null, category: f.category || null, gender: f.gender || null,
+        name: f.name.trim() || null, brand: f.brand.trim() || null, category: f.category || null, gender: f.gender || null,
         price: parseFloat(f.price), cost: f.cost ? parseFloat(f.cost) : null, description: f.description.trim() || null,
       } })
       await uv.mutateAsync({ id: variant.id, patch: { color_name: f.color_name.trim(), price: f.variantPrice ? parseFloat(f.variantPrice) : null } })
@@ -329,7 +334,9 @@ function EditSheet({ open, onClose, storeId, product, variant }: {
     <Sheet open={open} onClose={onClose} title="Editar"
       footer={<Button className="w-full" loading={up.isPending || uv.isPending} onClick={save}>Guardar cambios</Button>}>
       <div className="space-y-4">
-        <Field label="Nombre del modelo"><Input value={f.name} onChange={set('name')} /></Field>
+        <Field label="Nombre propio (opcional)" hint={`Si lo dejas vacío se muestra como: ${displayName({ category: f.category, gender: f.gender, brand: f.brand })}`}>
+          <Input value={f.name} onChange={set('name')} placeholder={displayName({ category: f.category, gender: f.gender, brand: f.brand })} />
+        </Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Marca"><Input value={f.brand} onChange={set('brand')} /></Field>
           <Field label="Precio"><Input type="number" step="0.01" min="0" inputMode="decimal" value={f.price} onChange={set('price')} /></Field>
@@ -376,5 +383,47 @@ function AddColorSheet({ open, onClose, storeId, productId, sizes }: { open: boo
       footer={<Button className="w-full" loading={mut.isPending} onClick={save}>Guardar color</Button>}>
       <VariantEditor value={v} onChange={setV} index={0} />
     </Sheet>
+  )
+}
+
+// ---------------------------------------------------------------- Matriz color × talla
+
+function ColorSizeMatrix({ siblings, matrix, current }: { siblings: { id: string; color_name: string; color_hex: string | null }[]; matrix: Record<string, Record<string, number>>; current: string }) {
+  const sizes = sortSizes([...new Set(Object.values(matrix).flatMap((m) => Object.keys(m)))])
+  if (!sizes.length) return null
+  return (
+    <section className="card p-5">
+      <h2 className="text-lg font-bold">Existencias por color</h2>
+      <p className="text-sm text-graphite mb-3">Cada talla va con su color. Toca un color para verlo.</p>
+      <div className="-mx-5 overflow-x-auto px-5">
+        <table className="w-full border-separate border-spacing-1 text-sm">
+          <thead>
+            <tr>
+              <th className="text-left font-semibold text-graphite pr-2">Color</th>
+              {sizes.map((s) => <th key={s} className="min-w-10 font-bold tabular-nums">{s}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {siblings.map((v) => (
+              <tr key={v.id}>
+                <td className="pr-2">
+                  <Link to={`/inventario/${v.id}`} replace className={clsx('inline-flex items-center gap-2 rounded-full h-9 pl-1.5 pr-3 font-semibold whitespace-nowrap', v.id === current ? 'bg-ink text-white' : 'bg-mist')}>
+                    <ColorDot hex={v.color_hex} className="size-6" />{v.color_name}
+                  </Link>
+                </td>
+                {sizes.map((s) => {
+                  const q = matrix[v.id]?.[s] ?? 0
+                  return (
+                    <td key={s} className={clsx('h-9 min-w-10 rounded-[10px] text-center font-bold tabular-nums', q > 1 ? 'bg-lime text-ink' : q === 1 ? 'bg-signal/10 text-signal' : 'hatch bg-mist text-steel')}>
+                      {q > 0 ? q : '–'}
+                    </td>
+                  )
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
   )
 }
