@@ -1,0 +1,210 @@
+import { useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { toast } from 'sonner'
+import clsx from 'clsx'
+import { Camera, Check, Search, Trash2 } from 'lucide-react'
+import { useStore } from '../lib/session'
+import { useCart } from '../lib/cart'
+import { useInventory, useRegisterSale } from '../lib/queries'
+import { PAYMENT_LABEL, money } from '../lib/format'
+import { errorMessage } from '../lib/supabase'
+import type { InventoryItem, PaymentMethod, Sale } from '../lib/types'
+import { PageHeader } from '../components/AppShell'
+import { SizeRuler } from '../components/SizeRuler'
+import { Button, ColorDot, Field, Input, Sheet, ShoePhoto, Stepper } from '../components/ui'
+
+export default function Sell() {
+  const store = useStore()
+  const cart = useCart()
+  const sale = useRegisterSale(store.id)
+  const [payment, setPayment] = useState<PaymentMethod>('cash')
+  const [customer, setCustomer] = useState('')
+  const [received, setReceived] = useState('')
+  const [done, setDone] = useState<(Sale & { lines: typeof cart.lines }) | null>(null)
+
+  const change = payment === 'cash' && received ? parseFloat(received) - cart.total : null
+
+  const confirm = async () => {
+    try {
+      const s = await sale.mutateAsync({ lines: cart.lines, payment, customer })
+      setDone({ ...s, lines: cart.lines })
+      cart.clear()
+      setCustomer('')
+      setReceived('')
+    } catch (e) {
+      toast.error(errorMessage(e))
+    }
+  }
+
+  if (done) return <Receipt sale={done} currency={store.currency} onNew={() => setDone(null)} />
+
+  return (
+    <div className="max-w-2xl mx-auto">
+      <PageHeader title="Vender" subtitle={cart.count ? `${cart.count} ${cart.count === 1 ? 'par' : 'pares'}` : undefined} />
+      <div className="px-4 md:px-8 space-y-5">
+        <QuickAdd />
+
+        {cart.lines.length === 0 ? (
+          <div className="rounded-lg border border-dashed border-rule p-6 text-center">
+            <p className="font-semibold">La venta está vacía</p>
+            <p className="text-sm text-graphite mt-1 mb-4">Busca el zapato por nombre arriba, o tómale una foto.</p>
+            <Link to="/buscar"><Button><Camera className="size-5" /> Buscar por foto</Button></Link>
+          </div>
+        ) : (
+          <>
+            <ul className="rounded-lg border border-rule bg-plate divide-y divide-rule">
+              {cart.lines.map((l) => (
+                <li key={`${l.variant_id}-${l.size}`} className="flex gap-3 p-3">
+                  <ShoePhoto path={l.photo_path} alt={l.name} className="size-16 rounded-md shrink-0" />
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-semibold truncate">{l.name}</div>
+                        <div className="text-sm text-graphite">{l.color_name} · talla <span className="wide font-semibold text-ink">{l.size}</span></div>
+                      </div>
+                      <button onClick={() => cart.remove(l.variant_id, l.size)} className="p-1.5 text-steel hover:text-signal" aria-label={`Quitar ${l.name} talla ${l.size}`}><Trash2 className="size-4" /></button>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 mt-2">
+                      <Stepper value={l.qty} min={1} max={l.max} onChange={(n) => cart.setQty(l.variant_id, l.size, n)} label="Cantidad" />
+                      <label className="flex items-center gap-1 text-sm">
+                        <span className="text-graphite">$</span>
+                        <input
+                          type="number" inputMode="decimal" step="0.01" min="0" value={l.unit_price}
+                          onChange={(e) => cart.setPrice(l.variant_id, l.size, parseFloat(e.target.value || '0'))}
+                          className="w-20 h-9 rounded-md border border-rule px-2 text-right tabular-nums focus:border-ink focus:outline-none"
+                          aria-label="Precio unitario"
+                        />
+                      </label>
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+
+            <fieldset>
+              <legend className="font-semibold mb-2">Pago</legend>
+              <div className="grid grid-cols-4 gap-2">
+                {(Object.keys(PAYMENT_LABEL) as PaymentMethod[]).map((p) => (
+                  <button key={p} type="button" aria-pressed={payment === p} onClick={() => setPayment(p)}
+                    className={clsx('h-11 rounded-md border text-sm', payment === p ? 'border-cobalt bg-cobalt text-white' : 'border-rule bg-plate hover:border-graphite')}>
+                    {PAYMENT_LABEL[p]}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+
+            <div className="grid grid-cols-2 gap-3">
+              {payment === 'cash' && (
+                <Field label="Recibido" hint={change !== null && !Number.isNaN(change) ? (change >= 0 ? `Vuelto: ${money(change, store.currency)}` : `Faltan ${money(-change, store.currency)}`) : undefined}>
+                  <Input type="number" inputMode="decimal" step="0.01" min="0" value={received} onChange={(e) => setReceived(e.target.value)} placeholder="0.00" />
+                </Field>
+              )}
+              <Field label="Cliente" className={payment === 'cash' ? '' : 'col-span-2'}>
+                <Input value={customer} onChange={(e) => setCustomer(e.target.value)} placeholder="Opcional" />
+              </Field>
+            </div>
+
+            <div className="sticky bottom-20 md:bottom-0 -mx-4 md:-mx-8 px-4 md:px-8 py-3 bg-metal/95 backdrop-blur border-t border-rule">
+              <div className="flex items-baseline justify-between mb-2">
+                <span className="text-graphite">Total</span>
+                <span className="text-3xl font-bold wide tabular-nums">{money(cart.total, store.currency)}</span>
+              </div>
+              <Button size="lg" className="w-full" loading={sale.isPending} onClick={confirm}>Cobrar {money(cart.total, store.currency)}</Button>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function QuickAdd() {
+  const store = useStore()
+  const cart = useCart()
+  const { data = [] } = useInventory(store.id)
+  const [q, setQ] = useState('')
+  const [pick, setPick] = useState<InventoryItem | null>(null)
+  const [size, setSize] = useState<string | null>(null)
+
+  const results = useMemo(() => {
+    const n = q.trim().toLowerCase()
+    if (n.length < 2) return []
+    return data.filter((i) => i.active && i.total_qty > 0 && `${i.name} ${i.brand ?? ''} ${i.color_name}`.toLowerCase().includes(n)).slice(0, 6)
+  }, [q, data])
+
+  const add = () => {
+    if (!pick || !size) return
+    cart.add({ variant_id: pick.variant_id, size, qty: 1, unit_price: Number(pick.price), name: pick.name, color_name: pick.color_name, photo_path: pick.photo_path, max: pick.sizes[size] })
+    setPick(null); setSize(null); setQ('')
+  }
+
+  return (
+    <div className="relative">
+      <label className="relative block">
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-5 text-steel" aria-hidden />
+        <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Agregar por nombre, marca o color"
+          className="w-full h-12 rounded-md border border-rule bg-plate pl-10 pr-3 focus:border-ink focus:outline-none" aria-label="Agregar producto a la venta" />
+      </label>
+      {results.length > 0 && (
+        <ul className="absolute z-20 inset-x-0 mt-1 rounded-md border border-rule bg-plate shadow-lg divide-y divide-rule">
+          {results.map((i) => (
+            <li key={i.variant_id}>
+              <button onClick={() => { setPick(i); setSize(null) }} className="flex w-full items-center gap-3 p-2 text-left hover:bg-metal">
+                <ShoePhoto path={i.photo_path} alt="" className="size-11 rounded shrink-0" />
+                <span className="flex-1 min-w-0">
+                  <span className="block font-medium truncate">{i.name}</span>
+                  <span className="flex items-center gap-1 text-sm text-graphite"><ColorDot hex={i.color_hex} className="size-3" />{i.color_name}</span>
+                </span>
+                <span className="text-sm font-semibold tabular-nums">{money(i.price, store.currency)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <Sheet open={!!pick} onClose={() => setPick(null)} title={pick ? `${pick.name} · ${pick.color_name}` : ''}
+        footer={<Button className="w-full" disabled={!size} onClick={add}>{size ? `Agregar talla ${size}` : 'Elige la talla'}</Button>}>
+        {pick && <SizeRuler stock={pick.sizes} selected={size} onSelect={setSize} />}
+      </Sheet>
+    </div>
+  )
+}
+
+function Receipt({ sale, currency, onNew }: { sale: Sale & { lines: { name: string; color_name: string; size: string; qty: number; unit_price: number }[] }; currency: string; onNew: () => void }) {
+  const store = useStore()
+  const text = [
+    `*${store.name}* — Venta #${sale.number}`,
+    ...sale.lines.map((l) => `${l.qty} × ${l.name} (${l.color_name}, talla ${l.size}) — ${money(l.qty * l.unit_price, currency)}`),
+    `Total: ${money(sale.total, currency)} · ${PAYMENT_LABEL[sale.payment_method]}`,
+    '¡Gracias por tu compra!',
+  ].join('\n')
+
+  return (
+    <div className="max-w-md mx-auto px-4 py-10">
+      <div className="rounded-lg bg-plate border border-rule overflow-hidden">
+        <div className="bg-ink text-white p-6 text-center">
+          <span className="mx-auto grid size-12 place-items-center rounded-full bg-ok"><Check className="size-7" /></span>
+          <h1 className="text-2xl font-bold mt-3">Venta #{sale.number}</h1>
+          <p className="text-white/70">{PAYMENT_LABEL[sale.payment_method]}{sale.customer_name ? ` · ${sale.customer_name}` : ''}</p>
+        </div>
+        <ul className="divide-y divide-rule px-5">
+          {sale.lines.map((l, i) => (
+            <li key={i} className="flex justify-between gap-3 py-3 text-sm">
+              <span>{l.qty} × {l.name} <span className="text-graphite">({l.color_name}, {l.size})</span></span>
+              <span className="tabular-nums font-medium">{money(l.qty * l.unit_price, currency)}</span>
+            </li>
+          ))}
+        </ul>
+        <div className="flex justify-between items-baseline px-5 py-4 border-t border-dashed border-rule">
+          <span className="text-graphite">Total</span>
+          <span className="text-2xl font-bold wide tabular-nums">{money(sale.total, currency)}</span>
+        </div>
+      </div>
+      <div className="grid gap-2 mt-4">
+        <Button size="lg" onClick={onNew}>Nueva venta</Button>
+        <a href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer">
+          <Button variant="secondary" className="w-full">Enviar comprobante por WhatsApp</Button>
+        </a>
+      </div>
+    </div>
+  )
+}

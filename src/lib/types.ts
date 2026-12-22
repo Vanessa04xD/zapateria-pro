@@ -1,0 +1,124 @@
+export type Role = 'owner' | 'staff'
+export type PaymentMethod = 'cash' | 'card' | 'transfer' | 'other'
+export type MovementKind = 'entry' | 'sale' | 'return' | 'adjustment' | 'void'
+
+export interface Store {
+  id: string
+  name: string
+  slug: string
+  whatsapp: string | null
+  address: string | null
+  currency: string
+  catalog_enabled: boolean
+  created_at: string
+}
+
+export interface Membership {
+  role: Role
+  store: Store
+}
+
+/** Fila de la vista `inventory`: una por variante (modelo + color). */
+export interface InventoryItem {
+  variant_id: string
+  store_id: string
+  product_id: string
+  name: string
+  brand: string | null
+  category: string | null
+  gender: string | null
+  price: number
+  color_name: string
+  color_hex: string | null
+  active: boolean
+  created_at: string
+  photo_path: string | null
+  sizes: Record<string, number>
+  total_qty: number
+}
+
+export interface Product {
+  id: string
+  store_id: string
+  name: string
+  brand: string | null
+  category: string | null
+  gender: string | null
+  description: string | null
+  price: number
+  cost: number | null
+  active: boolean
+}
+
+export interface VariantPhoto {
+  id: string
+  variant_id: string
+  storage_path: string
+  is_primary: boolean
+}
+
+export interface Movement {
+  id: number
+  variant_id: string
+  size: string
+  qty: number
+  kind: MovementKind
+  note: string | null
+  sale_id: string | null
+  created_at: string
+}
+
+export interface Sale {
+  id: string
+  store_id: string
+  number: number
+  status: 'completed' | 'voided'
+  payment_method: PaymentMethod
+  customer_name: string | null
+  total: number
+  note: string | null
+  created_at: string
+  voided_at: string | null
+}
+
+export interface SaleItemRow {
+  id: string
+  sale_id: string
+  variant_id: string
+  size: string
+  qty: number
+  unit_price: number
+}
+
+export interface CartLine {
+  variant_id: string
+  size: string
+  qty: number
+  unit_price: number
+  name: string
+  color_name: string
+  photo_path: string | null
+  max: number
+}
+
+export interface CatalogItem {
+  variant_id: string
+  product_id: string
+  name: string
+  brand: string | null
+  category: string | null
+  gender: string | null
+  description: string | null
+  price: number
+  color_name: string
+  color_hex: string | null
+  created_at: string
+  photos: string[]
+  sizes: string[]
+  low_stock: boolean
+}
+
+export interface Catalog {
+  store: { name: string; slug: string; whatsapp: string | null; address: string | null; currency: string }
+  items: CatalogItem[]
+}
