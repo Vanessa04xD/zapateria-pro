@@ -10,6 +10,8 @@ import { logError } from './log'
 type Status = { state: 'idle' | 'loading' | 'ready' | 'error'; progress: number; error?: string }
 
 const ENABLED_KEY = 'horma.studio'
+const NOGPU_KEY = 'horma.studio.nogpu'
+const noGpu = () => { try { return localStorage.getItem(NOGPU_KEY) === '1' } catch { return false } }
 let worker: Worker | null = null
 let seq = 0
 const pending = new Map<number, { resolve: (b: Blob) => void; reject: (e: Error) => void }>()
@@ -37,6 +39,11 @@ function getWorker(): Worker {
   worker.onmessage = (ev) => {
     const { id, type } = ev.data
     if (type === 'progress') { if (status.state !== 'ready') setStatus({ state: 'loading', progress: ev.data.progress }); return }
+    if (type === 'gpu-unsupported') {
+      try { localStorage.setItem(NOGPU_KEY, '1') } catch { /* */ }
+      logError('studio-gpu', 'GPU sin soporte; se usa el procesador', { reason: String(ev.data.reason).slice(0, 500) })
+      return
+    }
     if (type === 'ready') { setStatus({ state: 'ready', progress: 1 }); return }
     const p = pending.get(id)
     if (type === 'result') { setStatus({ state: 'ready', progress: 1 }); p?.resolve(ev.data.blob) }
@@ -53,7 +60,7 @@ function getWorker(): Worker {
 export function warmUpStudio() {
   if (!studioEnabled() || status.state === 'loading' || status.state === 'ready') return
   setStatus({ state: 'loading', progress: 0, error: undefined })
-  getWorker().postMessage({ id: ++seq, type: 'load' })
+  getWorker().postMessage({ id: ++seq, type: 'load', noGpu: noGpu() })
 }
 
 function runStudio(blob: Blob): Promise<Blob> {
@@ -61,7 +68,7 @@ function runStudio(blob: Blob): Promise<Blob> {
   return new Promise((resolve, reject) => {
     pending.set(id, { resolve, reject })
     if (status.state === 'idle' || status.state === 'error') setStatus({ state: 'loading', progress: 0, error: undefined })
-    getWorker().postMessage({ id, type: 'process', blob })
+    getWorker().postMessage({ id, type: 'process', blob, noGpu: noGpu() })
   })
 }
 

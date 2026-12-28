@@ -21,7 +21,7 @@ type Loaded = { model: PreTrainedModel; processor: Awaited<ReturnType<typeof Aut
 let loading: Promise<Loaded> | null = null
 let loadedWith = ''
 
-function load(onProgress: (p: number) => void): Promise<Loaded> {
+function load(onProgress: (p: number) => void, noGpu = false): Promise<Loaded> {
   if (!loading) {
     const files = new Map<string, { loaded: number; total: number }>()
     const progress_callback = (info: { status: string; file?: string; loaded?: number; total?: number }) => {
@@ -33,7 +33,7 @@ function load(onProgress: (p: number) => void): Promise<Loaded> {
       }
     }
     loading = (async () => {
-      const hasGPU = 'gpu' in navigator && !!(await (navigator as Navigator & { gpu: { requestAdapter: () => Promise<unknown> } }).gpu.requestAdapter().catch(() => null))
+      const hasGPU = !noGpu && 'gpu' in navigator && !!(await (navigator as Navigator & { gpu: { requestAdapter: () => Promise<unknown> } }).gpu.requestAdapter().catch(() => null))
       const processor = await AutoProcessor.from_pretrained(MODEL_ID, { progress_callback })
       // Intenta GPU primero (rápido); si no hay o falla, usa el procesador del teléfono.
       const attempts: { device: 'webgpu' | 'wasm'; dtype: 'fp16' | 'fp32' }[] = hasGPU
@@ -108,15 +108,34 @@ async function compose(source: ImageBitmap, alpha: Uint8ClampedArray | Uint8Arra
 }
 
 self.onmessage = async (ev: MessageEvent) => {
-  const { id, type } = ev.data as { id: number; type: 'load' | 'process'; blob?: Blob }
+  const { id, type, noGpu } = ev.data as { id: number; type: 'load' | 'process'; blob?: Blob; noGpu?: boolean }
   const post = (msg: Record<string, unknown>) => (self as unknown as Worker).postMessage({ id, ...msg })
   try {
-    const { model, processor } = await load((progress) => post({ type: 'progress', progress }))
-    if (type === 'load') return post({ type: 'ready', loadedWith })
+    if (type === 'load') {
+      await load((progress) => post({ type: 'progress', progress }), noGpu)
+      return post({ type: 'ready', loadedWith })
+    }
+    try {
+      post({ type: 'result', blob: await run(ev.data.blob as Blob, noGpu, (progress) => post({ type: 'progress', progress })), loadedWith })
+    } catch (e) {
+      // Algunas GPU de teléfono no soportan todas las operaciones del modelo:
+      // se cambia al procesador y se reintenta la misma foto.
+      if (!loadedWith.startsWith('webgpu')) throw e
+      const reason = e instanceof Error ? e.message : String(e)
+      ;(loading ? loading.then((l) => l.model.dispose?.()) : Promise.resolve()).catch(() => undefined)
+      loading = null
+      post({ type: 'gpu-unsupported', reason })
+      post({ type: 'result', blob: await run(ev.data.blob as Blob, true, (progress) => post({ type: 'progress', progress })), loadedWith })
+    }
+  } catch (e) {
+    post({ type: 'error', message: e instanceof Error ? e.message : String(e) })
+  }
+}
 
+async function run(blob: Blob, noGpu: boolean | undefined, onProgress: (p: number) => void): Promise<Blob> {
+    const { model, processor } = await load(onProgress, noGpu)
     let stage = 'leer foto'
     try {
-      const blob = ev.data.blob as Blob
       const bitmap = await createImageBitmap(blob)
       const image = await RawImage.fromBlob(blob)
       stage = 'preparar'
@@ -131,11 +150,8 @@ self.onmessage = async (ev: MessageEvent) => {
       stage = 'componer'
       const result = await compose(bitmap, mask.data as Uint8ClampedArray, mask.width, mask.height)
       bitmap.close()
-      post({ type: 'result', blob: result, loadedWith })
+      return result
     } catch (e) {
       throw new Error(`[${stage} · ${loadedWith}] ${e instanceof Error ? e.message : String(e)}`)
     }
-  } catch (e) {
-    post({ type: 'error', message: e instanceof Error ? e.message : String(e) })
-  }
 }
