@@ -10,7 +10,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 # ISNet general-use (DIS, Apache 2.0), versión ONNX publicada por rembg
 ADD https://github.com/danielgatis/rembg/releases/download/v0.0.0/isnet-general-use.onnx /app/models/isnet-general-use.onnx
 
-COPY studio.py main.py ./
+COPY *.py ./
 
 # Cloud Run define $PORT
 CMD exec uvicorn main:app --host 0.0.0.0 --port ${PORT:-8080} --workers 1
