@@ -7,7 +7,7 @@ Foto de catálogo con IA (Gemini en Vertex AI).
 La autenticación usa la cuenta de servicio de Cloud Run: no hay llaves en el código ni en variables.
 Variables opcionales:
   GEMINI_IMAGE_MODELS   modelos de imagen a probar en orden (separados por coma)
-  GEMINI_CHECK_MODEL    modelo para la revisión
+  GEMINI_CHECK_MODELS   modelos para la revisión, en orden (si uno ya no existe se usa el siguiente)
   VERTEX_LOCATION       región de Vertex AI (por defecto "global")
 """
 from __future__ import annotations
@@ -24,7 +24,8 @@ from PIL import Image
 
 IMAGE_MODELS = [m.strip() for m in os.environ.get(
     "GEMINI_IMAGE_MODELS", "gemini-3.1-flash-image,gemini-3.1-flash-image-preview,gemini-2.5-flash-image").split(",") if m.strip()]
-CHECK_MODEL = os.environ.get("GEMINI_CHECK_MODEL", "gemini-2.5-flash")
+CHECK_MODELS = [m.strip() for m in os.environ.get(
+    "GEMINI_CHECK_MODELS", "gemini-3.6-flash,gemini-3.1-flash,gemini-3-flash,gemini-2.5-flash").split(",") if m.strip()]
 LOCATION = os.environ.get("VERTEX_LOCATION", "global")
 
 _creds = None
@@ -170,7 +171,15 @@ def check(original: bytes, generated: bytes) -> dict:
         "generationConfig": {"responseMimeType": "application/json", "temperature": 0},
     }
     try:
-        res = _call(CHECK_MODEL, body)
+        res, errors = None, []
+        for model in CHECK_MODELS:
+            try:
+                res = _call(model, body)
+                break
+            except RuntimeError as e:
+                errors.append(str(e)[:150])
+        if res is None:
+            raise RuntimeError(" | ".join(errors))
         text = "".join(p.get("text", "") for p in res["candidates"][0]["content"]["parts"])
         out = json.loads(text)
         return {
