@@ -7,7 +7,7 @@ API del estudio de fotos de Horma (Cloud Run).
 
 Variables de entorno (se configuran en Cloud Run, nunca en el código):
   SUPABASE_URL                 https://<proyecto>.supabase.co
-  SUPABASE_SERVICE_ROLE_KEY    clave de servicio de Supabase
+  SUPABASE_SERVICE_ROLE_KEY    clave secreta de Supabase (sb_secret_… o la antigua service_role)
   STUDIO_TOKEN                 token compartido con Supabase (vault: studio_token)
 """
 from __future__ import annotations
@@ -46,11 +46,11 @@ def check_auth(authorization: str | None) -> None:
 def sb() -> httpx.Client:
     if not SUPABASE_URL or not SERVICE_KEY:
         raise HTTPException(500, "Faltan SUPABASE_URL o SUPABASE_SERVICE_ROLE_KEY")
-    return httpx.Client(
-        base_url=SUPABASE_URL,
-        headers={"apikey": SERVICE_KEY, "Authorization": f"Bearer {SERVICE_KEY}"},
-        timeout=60,
-    )
+    headers = {"apikey": SERVICE_KEY}
+    # Las claves nuevas (sb_secret_…) van solo en "apikey"; las antiguas (JWT service_role) también como Bearer
+    if not SERVICE_KEY.startswith("sb_secret_"):
+        headers["Authorization"] = f"Bearer {SERVICE_KEY}"
+    return httpx.Client(base_url=SUPABASE_URL, headers=headers, timeout=60)
 
 
 def update_photo(c: httpx.Client, photo_id: str, patch: dict) -> None:
