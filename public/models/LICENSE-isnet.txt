@@ -1,0 +1,4 @@
+isnet-general-use — Highly Accurate Dichotomous Image Segmentation (DIS)
+https://github.com/xuebinqin/DIS · Licencia Apache 2.0
+Versión ONNX de https://github.com/danielgatis/rembg, modificada para Horma:
+tamaño de entrada dinámico y cuantización a 8 bits.
