@@ -7,10 +7,22 @@
  * Salida:   { id, type: 'progress', progress } | { id, type: 'ready' }
  *           { id, type: 'result', blob } | { id, type: 'error', message }
  */
-import { AutoModel, AutoProcessor, RawImage, env, type PreTrainedModel } from '@huggingface/transformers'
+import type { AutoProcessor, PreTrainedModel } from '@huggingface/transformers'
 
-env.allowLocalModels = false
-env.useBrowserCache = true
+// La librería se importa al cargar (no al inicio) para poder bloquear la GPU antes,
+// cuando el teléfono no la soporta: así el motor nunca intenta usarla.
+type T = typeof import('@huggingface/transformers')
+let lib: T | null = null
+async function getLib(noGpu: boolean): Promise<T> {
+  if (lib) return lib
+  if (noGpu) {
+    try { Object.defineProperty(Object.getPrototypeOf(navigator), 'gpu', { get: () => undefined, configurable: true }) } catch { /* */ }
+  }
+  lib = await import('@huggingface/transformers')
+  lib.env.allowLocalModels = false
+  lib.env.useBrowserCache = true
+  return lib
+}
 
 // Repo con los pesos ONNX para AutoModel (model.onnx / model_fp16.onnx). Licencia MIT.
 const MODEL_ID = (import.meta.env.VITE_BG_MODEL as string) || 'onnx-community/BiRefNet_lite'
@@ -23,6 +35,7 @@ let loadedWith = ''
 
 function load(onProgress: (p: number) => void, noGpu = false): Promise<Loaded> {
   if (!loading) {
+    const gpuOff = noGpu
     const files = new Map<string, { loaded: number; total: number }>()
     const progress_callback = (info: { status: string; file?: string; loaded?: number; total?: number }) => {
       if (info.status === 'progress' && info.file && info.total) {
@@ -33,7 +46,8 @@ function load(onProgress: (p: number) => void, noGpu = false): Promise<Loaded> {
       }
     }
     loading = (async () => {
-      const hasGPU = !noGpu && 'gpu' in navigator && !!(await (navigator as Navigator & { gpu: { requestAdapter: () => Promise<unknown> } }).gpu.requestAdapter().catch(() => null))
+      const { AutoModel, AutoProcessor } = await getLib(gpuOff)
+      const hasGPU = !gpuOff && 'gpu' in navigator && !!navigator.gpu && !!(await (navigator as Navigator & { gpu: { requestAdapter: () => Promise<unknown> } }).gpu.requestAdapter().catch(() => null))
       const processor = await AutoProcessor.from_pretrained(MODEL_ID, { progress_callback })
       // Intenta GPU primero (rápido); si no hay o falla, usa el procesador del teléfono.
       const attempts: { device: 'webgpu' | 'wasm'; dtype: 'fp16' | 'fp32' }[] = hasGPU
@@ -118,14 +132,10 @@ self.onmessage = async (ev: MessageEvent) => {
     try {
       post({ type: 'result', blob: await run(ev.data.blob as Blob, noGpu, (progress) => post({ type: 'progress', progress })), loadedWith })
     } catch (e) {
-      // Algunas GPU de teléfono no soportan todas las operaciones del modelo:
-      // se cambia al procesador y se reintenta la misma foto.
+      // Algunas GPU de teléfono no soportan todas las operaciones del modelo.
+      // Se avisa para que la app abra un proceso nuevo sin GPU y reintente esta misma foto.
       if (!loadedWith.startsWith('webgpu')) throw e
-      const reason = e instanceof Error ? e.message : String(e)
-      ;(loading ? loading.then((l) => l.model.dispose?.()) : Promise.resolve()).catch(() => undefined)
-      loading = null
-      post({ type: 'gpu-unsupported', reason })
-      post({ type: 'result', blob: await run(ev.data.blob as Blob, true, (progress) => post({ type: 'progress', progress })), loadedWith })
+      post({ type: 'gpu-unsupported', reason: e instanceof Error ? e.message : String(e) })
     }
   } catch (e) {
     post({ type: 'error', message: e instanceof Error ? e.message : String(e) })
@@ -134,6 +144,7 @@ self.onmessage = async (ev: MessageEvent) => {
 
 async function run(blob: Blob, noGpu: boolean | undefined, onProgress: (p: number) => void): Promise<Blob> {
     const { model, processor } = await load(onProgress, noGpu)
+    const { RawImage } = await getLib(!!noGpu)
     let stage = 'leer foto'
     try {
       const bitmap = await createImageBitmap(blob)

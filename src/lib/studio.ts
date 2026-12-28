@@ -14,7 +14,7 @@ const NOGPU_KEY = 'horma.studio.nogpu'
 const noGpu = () => { try { return localStorage.getItem(NOGPU_KEY) === '1' } catch { return false } }
 let worker: Worker | null = null
 let seq = 0
-const pending = new Map<number, { resolve: (b: Blob) => void; reject: (e: Error) => void }>()
+const pending = new Map<number, { resolve: (b: Blob) => void; reject: (e: Error) => void; blob: Blob }>()
 const cache = new WeakMap<Blob, Promise<{ blob: Blob; processed: boolean; error?: string }>>()
 let lastError: string | null = null
 
@@ -40,8 +40,14 @@ function getWorker(): Worker {
     const { id, type } = ev.data
     if (type === 'progress') { if (status.state !== 'ready') setStatus({ state: 'loading', progress: ev.data.progress }); return }
     if (type === 'gpu-unsupported') {
+      // La GPU no puede con el modelo: se descarta este proceso y se reintenta todo en uno nuevo sin GPU.
       try { localStorage.setItem(NOGPU_KEY, '1') } catch { /* */ }
       logError('studio-gpu', 'GPU sin soporte; se usa el procesador', { reason: String(ev.data.reason).slice(0, 500) })
+      worker?.terminate()
+      worker = null
+      setStatus({ state: 'loading', progress: 0 })
+      const w = getWorker()
+      pending.forEach((job, jobId) => w.postMessage({ id: jobId, type: 'process', blob: job.blob, noGpu: true }))
       return
     }
     if (type === 'ready') { setStatus({ state: 'ready', progress: 1 }); return }
@@ -66,7 +72,7 @@ export function warmUpStudio() {
 function runStudio(blob: Blob): Promise<Blob> {
   const id = ++seq
   return new Promise((resolve, reject) => {
-    pending.set(id, { resolve, reject })
+    pending.set(id, { resolve, reject, blob })
     if (status.state === 'idle' || status.state === 'error') setStatus({ state: 'loading', progress: 0, error: undefined })
     getWorker().postMessage({ id, type: 'process', blob, noGpu: noGpu() })
   })
