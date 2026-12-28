@@ -17,7 +17,7 @@ import { SizeRuler } from '../components/SizeRuler'
 import { Button, ColorDot, Field, Input, Pill, ShoePhoto } from '../components/ui'
 
 /** Parecido mínimo para preguntar "¿ya está registrado?". Ajustable con datos reales. */
-const DUP_THRESHOLD = 0.72
+const DUP_THRESHOLD = 0.65
 
 type Step = 'photo' | 'checking' | 'match' | 'details' | 'count' | 'saving' | 'done'
 type Target =
@@ -157,7 +157,7 @@ export default function QuickLoad() {
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap gap-1 mb-1">
                         <Pill tone="ink">{codeLabel(m.item.code)}</Pill>
-                        <Pill tone={m.similarity >= 0.85 ? 'lime' : 'lavender'}>{m.similarity >= 0.85 ? 'Muy parecido' : 'Parecido'}</Pill>
+                        <Pill tone={m.similarity >= 0.78 ? 'lime' : 'lavender'}>{m.similarity >= 0.78 ? 'Muy parecido' : 'Parecido'}</Pill>
                       </div>
                       <p className="font-bold leading-tight truncate">{m.item.name}</p>
                       <p className="text-sm text-graphite flex items-center gap-1.5"><ColorDot hex={m.item.color_hex} className="size-3" />{m.item.color_name} · {m.item.total_qty} pares · {money(m.item.price, store.currency)}</p>

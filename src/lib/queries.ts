@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase, PHOTO_BUCKET } from './supabase'
 import { embedImage, toPgVector, EMBED_MODEL } from './embeddings'
 import { prepareImage, extFor } from './image'
-import { processPhoto, processForSearch } from './studio'
+import { processPhoto, studioEnabled } from './studio'
 import type {
   CartLine, Catalog, InventoryItem, Movement, MovementKind, PaymentMethod, Product, Sale, SaleItemRow, Store, VariantPhoto,
 } from './types'
@@ -39,13 +39,15 @@ export function useVariant(variantId: string | undefined) {
   return useQuery({
     queryKey: ['variant', variantId],
     enabled: !!variantId,
+    refetchInterval: (query) =>
+      query.state.data?.photos.some((p) => p.studio_status === 'pending' || p.studio_status === 'processing') ? 4000 : false,
     queryFn: async (): Promise<VariantDetail> => {
       const { data: variant, error } = await supabase.from('variants').select('*').eq('id', variantId!).single()
       if (error) throw error
       const [product, siblings, photos, stock, movements] = await Promise.all([
         supabase.from('products').select('*').eq('id', variant.product_id).single(),
         supabase.from('variants').select('id, color_name, color_hex, active').eq('product_id', variant.product_id).order('created_at'),
-        supabase.from('variant_photos').select('id, variant_id, storage_path, original_path, is_primary').eq('variant_id', variantId!).order('is_primary', { ascending: false }).order('created_at'),
+        supabase.from('variant_photos').select('id, variant_id, storage_path, original_path, is_primary, studio_status').eq('variant_id', variantId!).order('is_primary', { ascending: false }).order('created_at'),
         supabase.from('variant_stock').select('size, qty').eq('variant_id', variantId!),
         supabase.from('stock_movements').select('*').eq('variant_id', variantId!).order('created_at', { ascending: false }).limit(50),
       ])
@@ -71,27 +73,39 @@ export function useVariant(variantId: string | undefined) {
 // ---------------------------------------------------------------- Fotos
 
 /**
- * Guarda una foto: la versión de estudio (sin fondo) para mostrar y comparar,
- * y la original aparte. Si el modelo de búsqueda falla, la foto se guarda igual.
+ * Guarda una foto tal como salió de la cámara (optimizada). El servidor de estudio la procesa sola:
+ * quita el fondo y reemplaza la foto que se muestra. Mientras tanto se ve la original.
+ * La huella para la búsqueda se calcula aquí con la foto original; la de la foto limpia se agrega después.
  */
 async function savePhoto(storeId: string, variantId: string, file: Blob, isPrimary: boolean) {
-  const [{ blob, processed }, original] = await Promise.all([processPhoto(file), prepareImage(file, 1600, 0.85)])
+  const local = studioEnabled()
+  const original = await prepareImage(file, 1600, 0.85)
   const id = crypto.randomUUID()
-  const path = `${storeId}/${variantId}/${id}.${extFor(blob)}`
-  const originalPath = processed ? `${storeId}/${variantId}/${id}-original.${extFor(original)}` : null
-  const [upload, embedding, upOrig] = await Promise.all([
-    supabase.storage.from(PHOTO_BUCKET).upload(path, blob, { contentType: blob.type, cacheControl: '31536000' }),
-    embedImage(blob).catch(() => null),
-    originalPath
-      ? supabase.storage.from(PHOTO_BUCKET).upload(originalPath, original, { contentType: original.type, cacheControl: '31536000' })
-      : Promise.resolve({ error: null }),
+  const originalPath = `${storeId}/${variantId}/${id}-original.${extFor(original)}`
+  const [upload, embedding] = await Promise.all([
+    supabase.storage.from(PHOTO_BUCKET).upload(originalPath, original, { contentType: original.type, cacheControl: '31536000' }),
+    embedImage(original).catch(() => null),
   ])
   if (upload.error) throw upload.error
+
+  // Modo experimental: también se procesa en el teléfono (el servidor no la toca)
+  let storagePath = originalPath
+  let status: 'pending' | 'done' = 'pending'
+  if (local) {
+    const { blob, processed } = await processPhoto(file)
+    if (processed) {
+      const p = `${storeId}/${variantId}/${id}.${extFor(blob)}`
+      const up = await supabase.storage.from(PHOTO_BUCKET).upload(p, blob, { contentType: blob.type, cacheControl: '31536000' })
+      if (!up.error) { storagePath = p; status = 'done' }
+    }
+  }
+
   const { error } = await supabase.from('variant_photos').insert({
     store_id: storeId,
     variant_id: variantId,
-    storage_path: path,
-    original_path: upOrig.error ? null : originalPath,
+    storage_path: storagePath,
+    original_path: originalPath,
+    studio_status: status,
     is_primary: isPrimary,
     embedding: embedding ? toPgVector(embedding) : null,
     model: embedding ? EMBED_MODEL : null,
@@ -137,19 +151,66 @@ export function useDeletePhoto(storeId: string, variantId: string) {
 export async function reindexPhotos(storeId: string, onProgress: (done: number, total: number) => void) {
   const { data, error } = await supabase
     .from('variant_photos')
-    .select('id, storage_path, model')
+    .select('id, storage_path, original_path, model')
     .eq('store_id', storeId)
     .or(`model.is.null,model.neq.${EMBED_MODEL}`)
   if (error) throw error
   const rows = data ?? []
   for (let i = 0; i < rows.length; i++) {
-    const { data: file, error: dlErr } = await supabase.storage.from(PHOTO_BUCKET).download(rows[i].storage_path)
+    const { data: file, error: dlErr } = await supabase.storage.from(PHOTO_BUCKET).download(rows[i].original_path ?? rows[i].storage_path)
     if (dlErr) continue
     const emb = await embedImage(file)
     await supabase.from('variant_photos').update({ embedding: toPgVector(emb), model: EMBED_MODEL }).eq('id', rows[i].id)
     onProgress(i + 1, rows.length)
   }
   return rows.length
+}
+
+/**
+ * Agrega la huella de la foto de estudio a las fotos que el servidor ya procesó.
+ * Corre sola en segundo plano al abrir la app (pocas fotos por vez).
+ */
+let cleanIndexing = false
+export async function indexCleanPhotos(storeId: string, limit = 12) {
+  if (cleanIndexing) return 0
+  cleanIndexing = true
+  try {
+    const { data, error } = await supabase
+      .from('variant_photos')
+      .select('id, storage_path, original_path')
+      .eq('store_id', storeId)
+      .eq('studio_status', 'done')
+      .is('embedding_clean', null)
+      .limit(limit)
+    if (error) throw error
+    let n = 0
+    for (const r of data ?? []) {
+      if (r.storage_path === r.original_path) continue
+      const { data: file, error: dlErr } = await supabase.storage.from(PHOTO_BUCKET).download(r.storage_path)
+      if (dlErr || !file) continue
+      const emb = await embedImage(file).catch(() => null)
+      if (!emb) continue
+      await supabase.from('variant_photos').update({ embedding_clean: toPgVector(emb) }).eq('id', r.id).eq('storage_path', r.storage_path)
+      n++
+    }
+    return n
+  } finally {
+    cleanIndexing = false
+  }
+}
+
+/** Vuelve a mandar una foto al servidor de estudio. */
+export async function retryStudio(photoId: string) {
+  const { error } = await supabase.rpc('studio_retry', { p_photo: photoId })
+  if (error) throw error
+}
+
+/** Vuelve a pasar por el servidor todas las fotos de la tienda que no quedaron bien procesadas. */
+export async function retryFailedStudio(storeId: string) {
+  const { data, error } = await supabase.from('variant_photos').select('id').eq('store_id', storeId).in('studio_status', ['failed', 'pending'])
+  if (error) throw error
+  for (const r of data ?? []) await retryStudio(r.id)
+  return (data ?? []).length
 }
 
 /**
@@ -349,10 +410,9 @@ export function useStockMovement(storeId: string, variantId: string) {
 
 export interface PhotoMatch { item: InventoryItem; similarity: number }
 
-/** Busca si una foto nueva se parece a algo ya registrado (usa la versión de estudio de la foto). */
+/** Busca si una foto nueva se parece a algo ya registrado. */
 export async function findSimilar(storeId: string, file: Blob, k = 3): Promise<PhotoMatch[]> {
-  const { blob } = await processPhoto(file)
-  const embedding = await embedImage(blob)
+  const embedding = await embedImage(await prepareImage(file, 960, 0.88))
   return matchEmbedding(storeId, embedding, k)
 }
 
@@ -368,8 +428,7 @@ async function matchEmbedding(storeId: string, embedding: number[], k: number): 
 }
 
 export async function searchByPhoto(storeId: string, file: Blob): Promise<PhotoMatch[]> {
-  const blob = await processForSearch(file)
-  const embedding = await embedImage(blob)
+  const embedding = await embedImage(await prepareImage(file, 960, 0.88))
   return matchEmbedding(storeId, embedding, 3)
 }
 

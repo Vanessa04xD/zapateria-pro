@@ -5,6 +5,7 @@ import { useEffect, type ReactNode } from 'react'
 import { useSession } from '../lib/session'
 import { useCart } from '../lib/cart'
 import { shouldAutoDownload, warmUpModel } from '../lib/embeddings'
+import { indexCleanPhotos } from '../lib/queries'
 
 const NAV = [
   { to: '/inventario', label: 'Inventario', icon: Boxes },
@@ -23,6 +24,16 @@ export function AppShell() {
     const t = setTimeout(() => { if (shouldAutoDownload()) warmUpModel() }, 2500)
     return () => clearTimeout(t)
   }, [])
+
+  // Las fotos que el servidor ya dejó con fondo de estudio también se usan para buscar
+  const storeId = current?.store.id
+  useEffect(() => {
+    if (!storeId) return
+    const run = () => { if (document.visibilityState === 'visible') indexCleanPhotos(storeId).catch(() => {}) }
+    const t = setTimeout(run, 6000)
+    const i = setInterval(run, 90_000)
+    return () => { clearTimeout(t); clearInterval(i) }
+  }, [storeId])
 
   return (
     <div className="min-h-dvh md:grid md:grid-cols-[248px_1fr]">

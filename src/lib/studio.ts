@@ -26,7 +26,7 @@ const listeners = new Set<() => void>()
 function setStatus(s: Partial<Status>) { status = { ...status, ...s }; listeners.forEach((l) => l()) }
 
 export function studioEnabled(): boolean {
-  try { return localStorage.getItem(ENABLED_KEY) !== 'off' } catch { return true }
+  try { return localStorage.getItem(ENABLED_KEY) === 'on' } catch { return false }
 }
 export function setStudioEnabled(on: boolean) {
   try { localStorage.setItem(ENABLED_KEY, on ? 'on' : 'off') } catch { /* sin almacenamiento */ }

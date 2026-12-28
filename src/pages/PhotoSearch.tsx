@@ -14,10 +14,11 @@ import { SizeRuler } from '../components/SizeRuler'
 import { Button, ColorDot, ShoePhoto, Spinner } from '../components/ui'
 
 function matchLabel(sim: number): { text: string; tone: string } {
-  // Umbrales calibrados para CLIP con fotos de producto; ajustables con datos reales.
-  if (sim >= 0.85) return { text: 'Muy parecido', tone: 'text-ok' }
-  if (sim >= 0.72) return { text: 'Parecido', tone: 'text-ink' }
-  return { text: 'Poco parecido', tone: 'text-graphite' }
+  // Umbrales provisionales para MobileCLIP con fotos reales de tienda (mano, fondo revuelto).
+  // Se recalibran con datos del piloto.
+  if (sim >= 0.78) return { text: 'Muy parecido', tone: 'text-ok' }
+  if (sim >= 0.6) return { text: 'Parecido', tone: 'text-ink' }
+  return { text: 'Puede ser', tone: 'text-graphite' }
 }
 
 export default function PhotoSearch() {

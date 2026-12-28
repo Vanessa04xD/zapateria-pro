@@ -67,6 +67,27 @@ def clean_mask(m: np.ndarray) -> np.ndarray:
     return a
 
 
+def decontaminate(img: Image.Image, alpha: np.ndarray) -> Image.Image:
+    """Quita el color del fondo que queda pegado en los bordes (halo rosado, verde, etc.).
+
+    En la franja del borde, cada píxel toma el color del zapato más cercano en vez del de la foto.
+    """
+    src = np.asarray(img)
+    edge = ((alpha > 0.01) & (alpha < 0.97)).astype(np.uint8)
+    edge = cv2.dilate(edge, np.ones((5, 5), np.uint8)).astype(bool)
+    if not edge.any():
+        return img
+    rgb = src.astype(np.float32)
+    solid = ((alpha > 0.9) * alpha).astype(np.float32)
+    fg = rgb.copy()
+    for r in (31, 9, 3):  # de grueso a fino: cada pasada afina el color estimado
+        num = cv2.blur(rgb * solid[..., None], (r, r))
+        den = cv2.blur(solid, (r, r))[..., None]
+        fg = np.where(den > 1e-3, num / np.maximum(den, 1e-4), fg)
+    out = np.where(edge[..., None], fg, rgb)
+    return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8))
+
+
 def background() -> Image.Image:
     yy, xx = np.mgrid[0:OUT, 0:OUT].astype(np.float32)
     d = np.sqrt((xx - OUT / 2) ** 2 + (yy - OUT * 0.42) ** 2) / (OUT * 0.75)
@@ -105,7 +126,7 @@ def process(data: bytes) -> bytes:
     if max(img.size) > 2048:
         img.thumbnail((2048, 2048), Image.LANCZOS)
     alpha = clean_mask(predict_mask(img))
-    out = compose(img, alpha)
+    out = compose(decontaminate(img, alpha), alpha)
     buf = io.BytesIO()
     out.save(buf, "WEBP", quality=88, method=4)
     return buf.getvalue()

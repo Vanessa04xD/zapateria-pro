@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
+import { useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { ArrowLeft, Camera, PackagePlus, Pencil, Plus, Scale, ShoppingBag, Trash2 } from 'lucide-react'
+import { ArrowLeft, Camera, PackagePlus, Pencil, Plus, RotateCw, Scale, ShoppingBag, Sparkles, Trash2 } from 'lucide-react'
 import { useStore } from '../lib/session'
 import { useCart } from '../lib/cart'
 import {
-  useAddPhotos, useAddVariant, useDeletePhoto, useStockMovement, useUpdateProduct, useUpdateVariant, useVariant,
+  retryStudio, useAddPhotos, useAddVariant, useDeletePhoto, useStockMovement, useUpdateProduct, useUpdateVariant, useVariant,
   type NewVariantInput,
 } from '../lib/queries'
 import { CATEGORIES, GENDERS, KIND_LABEL, SIZE_PRESETS, codeLabel, displayName, money, relativeDay, sortSizes } from '../lib/format'
@@ -57,7 +58,10 @@ export default function VariantDetail() {
           <button onClick={() => setPanel('photos')} className="absolute right-4 top-4 z-10 grid size-10 place-items-center rounded-full bg-plate/90 backdrop-blur shadow-soft" aria-label="Fotos"><Camera className="size-5" /></button>
           <div className="flex snap-x snap-mandatory overflow-x-auto rounded-md bg-mist">
             {photos.length ? photos.map((p) => (
-              <img key={p.id} src={photoUrl(p.storage_path)!} alt={`${name} ${variant.color_name}`} className="w-full shrink-0 snap-center aspect-square object-cover" />
+              <div key={p.id} className="relative w-full shrink-0 snap-center">
+                <img src={photoUrl(p.storage_path)!} alt={`${name} ${variant.color_name}`} className="w-full aspect-square object-cover" />
+                <StudioBadge status={p.studio_status} className="absolute left-3 bottom-4" />
+              </div>
             )) : (
               <button onClick={() => setPanel('photos')} className="w-full aspect-square grid place-items-center text-graphite"><span className="flex flex-col items-center gap-2"><Camera className="size-8" />Agregar fotos</span></button>
             )}
@@ -258,13 +262,14 @@ function AdjustSheet({ open, onClose, storeId, variantId, stock }: { open: boole
 function PhotosSheet({ open, onClose, storeId, variantId, photos }: { open: boolean; onClose: () => void; storeId: string; variantId: string; photos: VariantPhoto[] }) {
   const add = useAddPhotos(storeId, variantId)
   const del = useDeletePhoto(storeId, variantId)
+  const qc = useQueryClient()
   const [files, setFiles] = useState<Blob[]>([])
   useEffect(() => { if (open) setFiles([]) }, [open])
 
   const save = async () => {
     try {
       const r = await add.mutateAsync({ files, hasPrimary: photos.length > 0 })
-      toast.success(r.embedded === r.total ? 'Fotos agregadas' : 'Fotos guardadas. Algunas no se pudieron preparar para la búsqueda; reintenta desde Ajustes.')
+      toast.success(r.embedded === r.total ? 'Fotos agregadas. El fondo de estudio queda listo en unos segundos.' : 'Fotos guardadas. Algunas no se pudieron preparar para la búsqueda; reintenta desde Ajustes.')
       setFiles([])
     } catch (e) { toast.error(errorMessage(e)) }
   }
@@ -277,6 +282,13 @@ function PhotosSheet({ open, onClose, storeId, variantId, photos }: { open: bool
           {photos.map((p) => (
             <li key={p.id} className="relative aspect-square rounded-md overflow-hidden bg-metal">
               <img src={photoUrl(p.storage_path)!} alt="" className="size-full object-cover" />
+              <StudioBadge status={p.studio_status} className="absolute left-1 bottom-1" small />
+              {p.studio_status === 'failed' && (
+                <button
+                  onClick={() => retryStudio(p.id).then(() => { toast.success('Foto enviada otra vez al estudio'); qc.invalidateQueries({ queryKey: ['variant', variantId] }) }).catch((e) => toast.error(errorMessage(e)))}
+                  className="absolute left-1 top-1 rounded-full bg-plate/90 p-1.5 text-ink" aria-label="Reintentar estudio"
+                ><RotateCw className="size-3.5" /></button>
+              )}
               <button
                 onClick={() => { if (confirm('¿Eliminar esta foto?')) del.mutate(p, { onError: (e) => toast.error(errorMessage(e)) }) }}
                 className="absolute right-1 top-1 rounded-full bg-ink/70 p-1.5 text-white" aria-label="Eliminar foto"
@@ -426,5 +438,23 @@ function ColorSizeMatrix({ siblings, matrix, current }: { siblings: { id: string
         </table>
       </div>
     </section>
+  )
+}
+
+// ---------------------------------------------------------------- Estado del estudio
+
+function StudioBadge({ status, className, small }: { status: VariantPhoto['studio_status']; className?: string; small?: boolean }) {
+  if (status !== 'pending' && status !== 'processing' && status !== 'failed') return null
+  const failed = status === 'failed'
+  return (
+    <span className={clsx(
+      'inline-flex items-center gap-1 rounded-full font-semibold shadow-soft',
+      small ? 'px-1.5 py-0.5 text-[0.65rem]' : 'px-3 py-1.5 text-sm',
+      failed ? 'bg-signal text-white' : 'bg-ink/85 text-white',
+      className,
+    )}>
+      <Sparkles className={clsx(small ? 'size-3' : 'size-4', !failed && 'animate-pulse')} />
+      {failed ? 'Sin estudio' : small ? 'Mejorando' : 'Mejorando la foto…'}
+    </span>
   )
 }

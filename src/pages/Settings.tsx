@@ -4,8 +4,8 @@ import { toast } from 'sonner'
 import QRCode from 'qrcode'
 import { Copy, ExternalLink, LogOut, Share2 } from 'lucide-react'
 import { useSession, useStore } from '../lib/session'
-import { reindexPhotos, reprocessPhotos, useUpdateStore } from '../lib/queries'
-import { setStudioEnabled, studioLastError, useStudioEnabled, useStudioStatus, warmUpStudio } from '../lib/studio'
+import { reindexPhotos, retryFailedStudio, useUpdateStore } from '../lib/queries'
+import { setStudioEnabled, useStudioEnabled, useStudioStatus, warmUpStudio } from '../lib/studio'
 import { useModelStatus, warmUpModel, EMBED_MODEL } from '../lib/embeddings'
 import { errorMessage } from '../lib/supabase'
 import { PageHeader } from '../components/AppShell'
@@ -19,7 +19,6 @@ export default function Settings() {
   const [f, setF] = useState({ name: store.name, whatsapp: store.whatsapp ?? '', address: store.address ?? '' })
   const [qr, setQr] = useState<string>('')
   const [reindex, setReindex] = useState<{ done: number; total: number } | null>(null)
-  const [reproc, setReproc] = useState<{ done: number; total: number } | null>(null)
   const studio = useStudioStatus()
   const studioOn = useStudioEnabled()
 
@@ -50,14 +49,13 @@ export default function Settings() {
 
   const isOwner = current?.role === 'owner'
 
-  const runReprocess = async () => {
+  const [retrying, setRetrying] = useState(false)
+  const runRetry = async () => {
     try {
-      setReproc({ done: 0, total: 0 })
-      const r = await reprocessPhotos(store.id, (done, total) => setReproc({ done, total }))
-      if (!r.total) toast.success('Todas las fotos ya estaban procesadas')
-      else if (r.improved === r.total) toast.success(`${r.total} fotos quedaron con fondo de estudio`)
-      else toast.error(`${r.improved} de ${r.total} fotos se procesaron. ${studioLastError() ?? ''}`, { duration: 15000 })
-    } catch (e) { toast.error(errorMessage(e)) } finally { setReproc(null) }
+      setRetrying(true)
+      const n = await retryFailedStudio(store.id)
+      toast.success(n ? `${n} fotos enviadas al estudio` : 'Todas las fotos ya tienen fondo de estudio')
+    } catch (e) { toast.error(errorMessage(e)) } finally { setRetrying(false) }
   }
 
   return (
@@ -102,29 +100,23 @@ export default function Settings() {
 
         {/* Estudio de fotos */}
         <section className="card p-5">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <h2 className="font-bold text-lg">Estudio de fotos</h2>
-              <p className="text-sm text-graphite mt-1">Quita el fondo de cada foto y pone el zapato centrado sobre un fondo limpio. Así todo el inventario y el catálogo se ven iguales.</p>
-            </div>
-            <input type="checkbox" className="mt-1 size-6 accent-ink shrink-0" checked={studioOn} onChange={(e) => { setStudioEnabled(e.target.checked); if (e.target.checked) warmUpStudio() }} aria-label="Estudio de fotos activado" />
+          <h2 className="font-bold text-lg">Estudio de fotos</h2>
+          <p className="text-sm text-graphite mt-1">
+            Cada foto que guardas se procesa sola en el servidor: quita el fondo y pone el zapato centrado sobre un fondo limpio.
+            Tarda unos segundos y puedes seguir usando la app (o cerrarla) mientras tanto.
+          </p>
+          <div className="flex flex-wrap gap-2 mt-3">
+            <Button variant="secondary" size="sm" onClick={runRetry} loading={retrying}>Reintentar fotos sin estudio</Button>
           </div>
-          {studioOn && (
-            <>
-              <p className="text-sm mt-3 font-medium">
-                {studio.state === 'ready' && 'Listo en este dispositivo.'}
-                {studio.state === 'loading' && `Preparando en este dispositivo: ${Math.round(studio.progress * 100)}%`}
-                {studio.state === 'idle' && 'Se prepara la primera vez que tomas una foto. Mejor con WiFi.'}
-                {studio.state === 'error' && <span className="text-signal">No se pudo preparar: {studio.error}</span>}
-              </p>
-              <div className="flex flex-wrap gap-2 mt-3">
-                {studio.state !== 'ready' && <Button variant="secondary" size="sm" onClick={warmUpStudio} loading={studio.state === 'loading'}>Preparar ahora</Button>}
-                <Button variant="secondary" size="sm" onClick={runReprocess} loading={!!reproc}>
-                  {reproc ? `Procesando ${reproc.done}/${reproc.total || '…'}` : 'Procesar fotos anteriores'}
-                </Button>
-              </div>
-            </>
-          )}
+          <label className="flex items-start gap-3 mt-4 pt-4 border-t border-rule">
+            <input type="checkbox" className="mt-0.5 size-5 accent-ink shrink-0" checked={studioOn} onChange={(e) => { setStudioEnabled(e.target.checked); if (e.target.checked) warmUpStudio() }} />
+            <span className="text-sm">
+              <span className="font-semibold">Procesar también en este teléfono</span>
+              <span className="block text-graphite">Experimental. Más lento y gasta batería; solo si el servidor no está disponible.</span>
+              {studioOn && studio.state === 'loading' && <span className="block mt-1">Preparando: {Math.round(studio.progress * 100)}%</span>}
+              {studioOn && studio.state === 'error' && <span className="block mt-1 text-signal">No se pudo preparar: {studio.error}</span>}
+            </span>
+          </label>
         </section>
 
         {/* Búsqueda por foto */}

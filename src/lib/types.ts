@@ -59,7 +59,10 @@ export interface VariantPhoto {
   storage_path: string
   original_path: string | null
   is_primary: boolean
+  studio_status: StudioStatus | null
 }
+
+export type StudioStatus = 'pending' | 'processing' | 'done' | 'failed' | 'skipped'
 
 export interface Movement {
   id: number
