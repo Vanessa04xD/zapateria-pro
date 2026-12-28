@@ -2,6 +2,7 @@
 API del estudio de fotos de Horma (Cloud Run).
 
 - POST /photos/{photo_id}   procesa una foto (lo llama Supabase al subir una foto)
+- POST /photos/{photo_id}/ai  genera una versión de catálogo con IA (intento 1 automático, luego a pedido)
 - POST /pending              procesa fotos pendientes (lo llama un cron de Supabase cada 5 min)
 - GET  /health
 
@@ -21,6 +22,7 @@ from datetime import datetime, timezone
 import httpx
 from fastapi import FastAPI, Header, HTTPException
 
+import ai
 import studio
 
 log = logging.getLogger("studio")
@@ -31,6 +33,8 @@ SERVICE_KEY = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
 TOKEN = os.environ.get("STUDIO_TOKEN", "")
 BUCKET = "shoe-photos"
 MAX_ATTEMPTS = 3
+AI_ENABLED = os.environ.get("AI_ENABLED", "1") != "0"
+AI_MAX_ATTEMPTS = 4  # intento automático + 3 reintentos manuales (igual que public.ai_max_attempts())
 
 app = FastAPI(title="Horma Studio")
 
@@ -61,7 +65,7 @@ def update_photo(c: httpx.Client, photo_id: str, patch: dict) -> None:
 def handle(c: httpx.Client, photo_id: str) -> dict:
     r = c.get(
         "/rest/v1/variant_photos",
-        params={"id": f"eq.{photo_id}", "select": "id,store_id,variant_id,storage_path,original_path,studio_status,studio_attempts"},
+        params={"id": f"eq.{photo_id}", "select": "id,store_id,variant_id,storage_path,original_path,studio_status,studio_attempts,ai_status,ai_attempts,is_primary"},
     )
     r.raise_for_status()
     rows = r.json()
@@ -96,12 +100,78 @@ def handle(c: httpx.Client, photo_id: str) -> dict:
         if row["original_path"] and row["storage_path"] != row["original_path"]:
             c.request("DELETE", f"/storage/v1/object/{BUCKET}", json={"prefixes": [row["storage_path"]]})
         log.info("foto %s procesada", photo_id)
+        # Solo la foto principal se genera sola (las demás, a pedido) para no gastar de más
+        if AI_ENABLED and row.get("is_primary") and (row.get("ai_attempts") or 0) == 0 and row.get("ai_status") in (None, "none"):
+            update_photo(c, photo_id, {"ai_status": "generating", "ai_error": None})
+            run_ai(c, photo_id)
         return {"id": photo_id, "status": "done"}
     except Exception as e:  # noqa: BLE001 — se registra y se reintenta luego
         status = "failed" if attempts >= MAX_ATTEMPTS else "pending"
         update_photo(c, photo_id, {"studio_status": status, "studio_error": str(e)[:500]})
         log.exception("error procesando %s", photo_id)
         return {"id": photo_id, "status": status, "error": str(e)[:200]}
+
+
+def now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def download(c: httpx.Client, path: str) -> bytes:
+    r = c.get(f"/storage/v1/object/{BUCKET}/{path}")
+    r.raise_for_status()
+    return r.content
+
+
+def run_ai(c: httpx.Client, photo_id: str) -> dict:
+    """Genera una versión de catálogo. La foto debe estar en estado 'generating'."""
+    r = c.get("/rest/v1/variant_photos", params={
+        "id": f"eq.{photo_id}",
+        "select": "id,store_id,variant_id,storage_path,original_path,ai_status,ai_attempts,variant:variants(color_name,product:products(category))",
+    })
+    r.raise_for_status()
+    rows = r.json()
+    if not rows:
+        return {"id": photo_id, "status": "missing"}
+    row = rows[0]
+    if row["ai_status"] != "generating":
+        return {"id": photo_id, "status": row["ai_status"]}
+    attempt = (row.get("ai_attempts") or 0) + 1
+    if attempt > AI_MAX_ATTEMPTS:
+        update_photo(c, photo_id, {"ai_status": "exhausted"})
+        return {"id": photo_id, "status": "exhausted"}
+    # El intento solo se cuenta si sale bien: un fallo técnico no le gasta intentos a la persona
+    update_photo(c, photo_id, {"ai_started_at": now()})
+    variant = row.get("variant") or {}
+    category = (variant.get("product") or {}).get("category")
+    color = variant.get("color_name")
+    try:
+        original = download(c, row["original_path"] or row["storage_path"])
+        cutout = download(c, row["storage_path"]) if row["original_path"] and row["storage_path"] != row["original_path"] else None
+        image = ai.generate(original, cutout, category, color, attempt)
+        result = ai.check(original, image)
+        path = f"{row['store_id']}/{row['variant_id']}/{uuid.uuid4()}-ai{attempt}.webp"
+        up = c.post(f"/storage/v1/object/{BUCKET}/{path}", content=image,
+                    headers={"Content-Type": "image/webp", "Cache-Control": "max-age=31536000"})
+        up.raise_for_status()
+        ins = c.post("/rest/v1/photo_ai_versions", json={
+            "store_id": row["store_id"], "photo_id": photo_id, "attempt": attempt, "path": path, "check_result": result,
+        }, headers={"Prefer": "return=minimal"})
+        ins.raise_for_status()
+        update_photo(c, photo_id, {"ai_status": "review", "ai_attempts": attempt, "ai_error": None})
+        log.info("foto %s: versión IA %s lista (%s)", photo_id, attempt, result)
+        return {"id": photo_id, "status": "review", "attempt": attempt}
+    except Exception as e:  # noqa: BLE001
+        # Un fallo técnico no gasta intento de la persona
+        update_photo(c, photo_id, {"ai_status": "failed" if attempt == 1 else "review", "ai_error": str(e)[:500]})
+        log.exception("IA falló en %s", photo_id)
+        return {"id": photo_id, "status": "failed", "error": str(e)[:200]}
+
+
+@app.post("/photos/{photo_id}/ai")
+def process_ai(photo_id: str, authorization: str | None = Header(None)) -> dict:
+    check_auth(authorization)
+    with sb() as c:
+        return run_ai(c, photo_id)
 
 
 @app.get("/health")

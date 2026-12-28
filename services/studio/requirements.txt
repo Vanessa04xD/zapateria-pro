@@ -5,3 +5,5 @@ onnxruntime==1.20.*
 numpy==2.1.*
 pillow==11.*
 opencv-python-headless==4.10.*
+google-auth==2.38.0
+requests==2.32.3

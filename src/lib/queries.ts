@@ -4,6 +4,7 @@ import { embedImage, toPgVector, EMBED_MODEL } from './embeddings'
 import { prepareImage, extFor } from './image'
 import { processPhoto, studioEnabled } from './studio'
 import type {
+  AiVersion,
   CartLine, Catalog, InventoryItem, Movement, MovementKind, PaymentMethod, Product, Sale, SaleItemRow, Store, VariantPhoto,
 } from './types'
 
@@ -40,14 +41,14 @@ export function useVariant(variantId: string | undefined) {
     queryKey: ['variant', variantId],
     enabled: !!variantId,
     refetchInterval: (query) =>
-      query.state.data?.photos.some((p) => p.studio_status === 'pending' || p.studio_status === 'processing') ? 4000 : false,
+      query.state.data?.photos.some((p) => p.studio_status === 'pending' || p.studio_status === 'processing' || p.ai_status === 'generating') ? 4000 : false,
     queryFn: async (): Promise<VariantDetail> => {
       const { data: variant, error } = await supabase.from('variants').select('*').eq('id', variantId!).single()
       if (error) throw error
       const [product, siblings, photos, stock, movements] = await Promise.all([
         supabase.from('products').select('*').eq('id', variant.product_id).single(),
         supabase.from('variants').select('id, color_name, color_hex, active').eq('product_id', variant.product_id).order('created_at'),
-        supabase.from('variant_photos').select('id, variant_id, storage_path, original_path, is_primary, studio_status').eq('variant_id', variantId!).order('is_primary', { ascending: false }).order('created_at'),
+        supabase.from('variant_photos').select('id, variant_id, storage_path, original_path, is_primary, studio_status, catalog_path, ai_status, ai_attempts, ai_error').eq('variant_id', variantId!).order('is_primary', { ascending: false }).order('created_at'),
         supabase.from('variant_stock').select('size, qty').eq('variant_id', variantId!),
         supabase.from('stock_movements').select('*').eq('variant_id', variantId!).order('created_at', { ascending: false }).limit(50),
       ])
@@ -515,4 +516,69 @@ export function usePublicCatalog(slug: string | undefined) {
       return data as Catalog | null
     },
   })
+}
+
+// ---------------------------------------------------------------- Foto de catálogo con IA
+
+export const AI_MAX_ATTEMPTS = 4 // intento automático + 3 reintentos (igual que en la base de datos)
+
+export function useAiVersions(photoId: string, enabled = true) {
+  return useQuery({
+    queryKey: ['ai-versions', photoId],
+    enabled,
+    queryFn: async () => {
+      const { data, error } = await supabase.from('photo_ai_versions').select('*').eq('photo_id', photoId).order('attempt')
+      if (error) throw error
+      return (data ?? []) as AiVersion[]
+    },
+  })
+}
+
+/** Fotos esperando revisión (o con IA fallida) en la tienda. */
+export function useAiReviewQueue(storeId: string) {
+  return useQuery({
+    queryKey: ['ai-queue', storeId],
+    refetchInterval: (query) => (query.state.data?.some((p) => p.ai_status === 'generating') ? 5000 : false),
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('variant_photos')
+        .select('id, variant_id, storage_path, original_path, is_primary, studio_status, catalog_path, ai_status, ai_attempts, ai_error, created_at')
+        .eq('store_id', storeId)
+        .in('ai_status', ['review', 'generating', 'failed', 'exhausted', 'none'])
+        .eq('studio_status', 'done')
+        .order('created_at', { ascending: false })
+        .limit(60)
+      if (error) throw error
+      return (data ?? []) as (VariantPhoto & { created_at: string })[]
+    },
+  })
+}
+
+export function useAiActions(photoId: string, variantId: string) {
+  const qc = useQueryClient()
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: ['variant', variantId] })
+    qc.invalidateQueries({ queryKey: ['ai-versions', photoId] })
+    qc.invalidateQueries({ queryKey: ['ai-queue'] })
+    qc.invalidateQueries({ queryKey: ['inventory'] })
+  }
+  const rpc = async (fn: string, args: Record<string, unknown>) => {
+    const { error } = await supabase.rpc(fn, args)
+    if (error) throw error
+  }
+  return {
+    regenerate: useMutation({ mutationFn: () => rpc('ai_regenerate', { p_photo: photoId }), onSettled: refresh }),
+    approve: useMutation({ mutationFn: (versionId: string) => rpc('ai_approve', { p_version: versionId }), onSettled: refresh }),
+    reset: useMutation({ mutationFn: () => rpc('ai_reset', { p_photo: photoId }), onSettled: refresh }),
+    uploadManual: useMutation({
+      mutationFn: async ({ storeId, file }: { storeId: string; file: Blob }) => {
+        const blob = await prepareImage(file, 1600, 0.9)
+        const path = `${storeId}/${variantId}/${crypto.randomUUID()}-manual.${extFor(blob)}`
+        const up = await supabase.storage.from(PHOTO_BUCKET).upload(path, blob, { contentType: blob.type, cacheControl: '31536000' })
+        if (up.error) throw up.error
+        await rpc('ai_set_manual', { p_photo: photoId, p_path: path })
+      },
+      onSettled: refresh,
+    }),
+  }
 }

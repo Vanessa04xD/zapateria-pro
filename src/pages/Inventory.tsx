@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import clsx from 'clsx'
 import { ArrowUpRight, Plus, Search, SlidersHorizontal, X, Zap } from 'lucide-react'
 import { useStore } from '../lib/session'
-import { useInventory } from '../lib/queries'
+import { useAiReviewQueue, useInventory } from '../lib/queries'
 import { codeLabel, money, sortSizes } from '../lib/format'
 import type { InventoryItem } from '../lib/types'
 import { PageHeader } from '../components/AppShell'
@@ -15,6 +15,9 @@ type StockFilter = 'all' | 'available' | 'low' | 'out'
 export default function Inventory() {
   const store = useStore()
   const { data = [], isLoading } = useInventory(store.id)
+  const aiQueue = useAiReviewQueue(store.id)
+  const aiToReview = (aiQueue.data ?? []).filter((p) => p.ai_status === 'review' || p.ai_status === 'failed' || p.ai_status === 'exhausted').length
+  const aiGenerating = (aiQueue.data ?? []).filter((p) => p.ai_status === 'generating').length
   const [params, setParams] = useSearchParams()
   const [filtersOpen, setFiltersOpen] = useState(false)
 
@@ -146,6 +149,17 @@ export default function Inventory() {
               <span className="flex-1">
                 <span className="block font-bold">Pendientes de completar</span>
                 <span className="block text-sm text-graphite">Zapatos sin precio, sin foto o sin pares</span>
+              </span>
+              <RoundIcon tone="ink"><ArrowUpRight className="size-4" /></RoundIcon>
+            </Link>
+          )}
+
+          {(aiToReview > 0 || aiGenerating > 0) && (
+            <Link to="/inventario/fotos" className="mb-5 flex items-center gap-3 card p-4">
+              <span className="grid size-11 place-items-center rounded-full bg-lavender text-cobalt font-bold tabular-nums">{aiToReview || aiGenerating}</span>
+              <span className="flex-1">
+                <span className="block font-bold">{aiToReview ? 'Fotos de catálogo por revisar' : 'Generando fotos con IA'}</span>
+                <span className="block text-sm text-graphite">{aiToReview ? 'Aprueba la foto hecha con IA, pide otra o sube la tuya' : `${aiGenerating} en proceso`}</span>
               </span>
               <RoundIcon tone="ink"><ArrowUpRight className="size-4" /></RoundIcon>
             </Link>

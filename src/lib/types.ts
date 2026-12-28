@@ -60,6 +60,22 @@ export interface VariantPhoto {
   original_path: string | null
   is_primary: boolean
   studio_status: StudioStatus | null
+  catalog_path: string | null
+  ai_status: AiStatus
+  ai_attempts: number
+  ai_error: string | null
+}
+
+export type AiStatus = 'none' | 'generating' | 'review' | 'approved' | 'manual' | 'exhausted' | 'failed'
+
+export interface AiVersion {
+  id: string
+  photo_id: string
+  attempt: number
+  path: string
+  status: 'ready' | 'approved' | 'discarded'
+  check_result: { same_product: boolean | null; score: number | null; differences: string; error?: string } | null
+  created_at: string
 }
 
 export type StudioStatus = 'pending' | 'processing' | 'done' | 'failed' | 'skipped'

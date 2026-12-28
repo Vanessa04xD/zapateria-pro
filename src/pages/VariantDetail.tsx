@@ -15,6 +15,7 @@ import { errorMessage, photoUrl } from '../lib/supabase'
 import type { VariantPhoto } from '../lib/types'
 import { SizeRuler } from '../components/SizeRuler'
 import { PhotoPicker } from '../components/PhotoPicker'
+import { AiPhotoReview } from '../components/AiPhotoReview'
 import { VariantEditor, emptyVariant, validateVariant } from '../components/VariantEditor'
 import { Button, ColorDot, EmptyState, Field, Input, PageLoader, Pill, Select, Sheet, Stepper } from '../components/ui'
 
@@ -43,7 +44,7 @@ export default function VariantDetail() {
     if (!selected) return
     cart.add({
       variant_id: variant.id, size: selected, qty: 1, unit_price: price ?? 0, needs_price: price == null,
-      name, color_name: variant.color_name, photo_path: photos[0]?.storage_path ?? null, max: stock[selected],
+      name, color_name: variant.color_name, photo_path: photos[0] ? (photos[0].catalog_path ?? photos[0].storage_path) : null, max: stock[selected],
     })
     toast.success(`${name} talla ${selected} en la venta`, { action: { label: 'Ir a vender', onClick: () => nav('/vender') } })
     setSelected(null)
@@ -59,7 +60,7 @@ export default function VariantDetail() {
           <div className="flex snap-x snap-mandatory overflow-x-auto rounded-md bg-mist">
             {photos.length ? photos.map((p) => (
               <div key={p.id} className="relative w-full shrink-0 snap-center">
-                <img src={photoUrl(p.storage_path)!} alt={`${name} ${variant.color_name}`} className="w-full aspect-square object-cover" />
+                <img src={photoUrl(p.catalog_path ?? p.storage_path)!} alt={`${name} ${variant.color_name}`} className="w-full aspect-square object-cover" />
                 <StudioBadge status={p.studio_status} className="absolute left-3 bottom-4" />
               </div>
             )) : (
@@ -75,6 +76,7 @@ export default function VariantDetail() {
 
         {/* Info */}
         <div className="pt-4 md:pt-0 space-y-3">
+          {photos[0] && photos[0].studio_status === 'done' && <AiPhotoReview photo={photos[0]} storeId={store.id} />}
           <section className="card p-5">
             <div className="flex flex-wrap gap-1.5 mb-3">
               <Pill tone="ink">{codeLabel(product.code)}</Pill>
@@ -281,7 +283,7 @@ function PhotosSheet({ open, onClose, storeId, variantId, photos }: { open: bool
         <ul className="grid grid-cols-3 gap-2 mb-5">
           {photos.map((p) => (
             <li key={p.id} className="relative aspect-square rounded-md overflow-hidden bg-metal">
-              <img src={photoUrl(p.storage_path)!} alt="" className="size-full object-cover" />
+              <img src={photoUrl(p.catalog_path ?? p.storage_path)!} alt="" className="size-full object-cover" />
               <StudioBadge status={p.studio_status} className="absolute left-1 bottom-1" small />
               {p.studio_status === 'failed' && (
                 <button
