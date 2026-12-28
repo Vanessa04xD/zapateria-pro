@@ -23,7 +23,7 @@ import httpx
 from PIL import Image
 
 IMAGE_MODELS = [m.strip() for m in os.environ.get(
-    "GEMINI_IMAGE_MODELS", "gemini-3.1-flash-image-preview,gemini-2.5-flash-image").split(",") if m.strip()]
+    "GEMINI_IMAGE_MODELS", "gemini-3.1-flash-image,gemini-3.1-flash-image-preview,gemini-2.5-flash-image").split(",") if m.strip()]
 CHECK_MODEL = os.environ.get("GEMINI_CHECK_MODEL", "gemini-2.5-flash")
 LOCATION = os.environ.get("VERTEX_LOCATION", "global")
 
@@ -98,8 +98,9 @@ def generation_prompt(category: str | None, color: str | None, attempt: int) -> 
         if attempt > 1 else ""
     )
     return (
-        "Create a professional catalog photo of the EXACT product shown in the reference images "
-        "(the first image is a rough cut-out, the second is the original phone photo). "
+        "Create a professional catalog photo of the EXACT product shown in the reference images. "
+        "The first image is a rough cut-out and the second is the main phone photo: use their angle for the final photo. "
+        "Any further images are the same product from other angles: use them only to get every detail right. "
         "Keep the product identical: same shape and proportions, same materials and finish, same texture, "
         "same stitching, straps, buckles, soles, logos and any printed text. Do not add, remove or redesign any detail."
         f"{color_txt} Remove hands, people and every object that is not the product. "
@@ -109,18 +110,22 @@ def generation_prompt(category: str | None, color: str | None, attempt: int) -> 
 
 # ---------------------------------------------------------------- Generar
 
-def generate(original: bytes, cutout: bytes | None, category: str | None, color: str | None, attempt: int) -> bytes:
-    parts = []
-    if cutout:
-        parts.append({"inlineData": {"mimeType": "image/jpeg", "data": _jpeg(cutout)}})
-    parts.append({"inlineData": {"mimeType": "image/jpeg", "data": _jpeg(original)}})
-    parts.append({"text": generation_prompt(category, color, attempt)})
-    body = {
-        "contents": [{"role": "user", "parts": parts}],
-        "generationConfig": {"responseModalities": ["TEXT", "IMAGE"], "imageConfig": {"aspectRatio": "1:1"}},
-    }
+MAX_EXTRA_ANGLES = 4  # fotos extra del mismo producto (otros ángulos) que se mandan como referencia
+
+
+def generate(original: bytes, cutout: bytes | None, category: str | None, color: str | None, attempt: int,
+             extra: list[bytes] | None = None) -> bytes:
+    refs = ([cutout] if cutout else []) + [original] + (extra or [])[:MAX_EXTRA_ANGLES]
     errors = []
     for model in IMAGE_MODELS:
+        # Gemini 2.5 Flash Image acepta hasta 3 imágenes; los modelos 3.x hasta 14
+        use = refs[:3] if model.startswith("gemini-2.5") else refs
+        parts = [{"inlineData": {"mimeType": "image/jpeg", "data": _jpeg(r, 1024)}} for r in use]
+        parts.append({"text": generation_prompt(category, color, attempt)})
+        body = {
+            "contents": [{"role": "user", "parts": parts}],
+            "generationConfig": {"responseModalities": ["TEXT", "IMAGE"], "imageConfig": {"aspectRatio": "1:1"}},
+        }
         try:
             res = _call(model, body)
         except RuntimeError as e:

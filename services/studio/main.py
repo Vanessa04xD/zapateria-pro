@@ -147,7 +147,19 @@ def run_ai(c: httpx.Client, photo_id: str) -> dict:
     try:
         original = download(c, row["original_path"] or row["storage_path"])
         cutout = download(c, row["storage_path"]) if row["original_path"] and row["storage_path"] != row["original_path"] else None
-        image = ai.generate(original, cutout, category, color, attempt)
+        # Las otras fotos del mismo zapato (otros ángulos) ayudan a que la IA no invente detalles
+        others = c.get("/rest/v1/variant_photos", params={
+            "variant_id": f"eq.{row['variant_id']}", "id": f"neq.{photo_id}",
+            "select": "storage_path,original_path", "order": "created_at", "limit": str(ai.MAX_EXTRA_ANGLES),
+        })
+        others.raise_for_status()
+        extra = []
+        for o in others.json():
+            try:
+                extra.append(download(c, o["original_path"] or o["storage_path"]))
+            except httpx.HTTPError:
+                pass
+        image = ai.generate(original, cutout, category, color, attempt, extra)
         result = ai.check(original, image)
         path = f"{row['store_id']}/{row['variant_id']}/{uuid.uuid4()}-ai{attempt}.webp"
         up = c.post(f"/storage/v1/object/{BUCKET}/{path}", content=image,
