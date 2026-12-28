@@ -5,6 +5,7 @@
  */
 import { useSyncExternalStore } from 'react'
 import { prepareImage } from './image'
+import { logError } from './log'
 
 type Status = { state: 'idle' | 'loading' | 'ready' | 'error'; progress: number; error?: string }
 
@@ -39,7 +40,11 @@ function getWorker(): Worker {
     if (type === 'ready') { setStatus({ state: 'ready', progress: 1 }); return }
     const p = pending.get(id)
     if (type === 'result') { setStatus({ state: 'ready', progress: 1 }); p?.resolve(ev.data.blob) }
-    else if (type === 'error') { if (status.state !== 'ready') setStatus({ state: 'error', error: ev.data.message }); p?.reject(new Error(ev.data.message)) }
+    else if (type === 'error') {
+      if (status.state !== 'ready') setStatus({ state: 'error', error: ev.data.message })
+      logError('studio', ev.data.message, { state: status.state })
+      p?.reject(new Error(ev.data.message))
+    }
     pending.delete(id)
   }
   return worker

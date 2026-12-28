@@ -6,9 +6,14 @@ import { Toaster } from 'sonner'
 import { registerSW } from 'virtual:pwa-register'
 import { SessionProvider } from './lib/session'
 import App from './App'
+import { logError } from './lib/log'
 import './index.css'
 
 registerSW({ immediate: true })
+
+// Errores no controlados: quedan registrados para poder diagnosticarlos
+window.addEventListener('error', (e) => { void logError('window', e.message || 'Error', { source: e.filename, line: e.lineno }) })
+window.addEventListener('unhandledrejection', (e) => { void logError('promise', e.reason instanceof Error ? e.reason.message : String(e.reason)) })
 
 const queryClient = new QueryClient({
   defaultOptions: {

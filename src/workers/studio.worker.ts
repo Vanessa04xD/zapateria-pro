@@ -19,6 +19,7 @@ const FILL = 0.82           // cuánto del ancho/alto ocupa el zapato
 
 type Loaded = { model: PreTrainedModel; processor: Awaited<ReturnType<typeof AutoProcessor.from_pretrained>> }
 let loading: Promise<Loaded> | null = null
+let loadedWith = ''
 
 function load(onProgress: (p: number) => void): Promise<Loaded> {
   if (!loading) {
@@ -36,16 +37,17 @@ function load(onProgress: (p: number) => void): Promise<Loaded> {
       const processor = await AutoProcessor.from_pretrained(MODEL_ID, { progress_callback })
       // Intenta GPU primero (rápido); si no hay o falla, usa el procesador del teléfono.
       const attempts: { device: 'webgpu' | 'wasm'; dtype: 'fp16' | 'fp32' }[] = hasGPU
-        ? [{ device: 'webgpu', dtype: 'fp16' }, { device: 'wasm', dtype: 'fp16' }]
-        : [{ device: 'wasm', dtype: 'fp16' }]
-      let lastErr: unknown
+        ? [{ device: 'webgpu', dtype: 'fp16' }, { device: 'webgpu', dtype: 'fp32' }, { device: 'wasm', dtype: 'fp16' }, { device: 'wasm', dtype: 'fp32' }]
+        : [{ device: 'wasm', dtype: 'fp16' }, { device: 'wasm', dtype: 'fp32' }]
+      const failures: string[] = []
       for (const a of attempts) {
         try {
           const model = await AutoModel.from_pretrained(MODEL_ID, { ...a, progress_callback })
+          loadedWith = `${a.device}/${a.dtype}`
           return { model, processor }
-        } catch (e) { lastErr = e }
+        } catch (e) { failures.push(`${a.device}/${a.dtype}: ${e instanceof Error ? e.message : String(e)}`) }
       }
-      throw lastErr instanceof Error ? lastErr : new Error(String(lastErr))
+      throw new Error(`No se pudo cargar el modelo (${hasGPU ? 'con' : 'sin'} GPU). ${failures.join(' | ')}`)
     })().catch((e) => { loading = null; throw e })
   }
   return loading
@@ -110,19 +112,29 @@ self.onmessage = async (ev: MessageEvent) => {
   const post = (msg: Record<string, unknown>) => (self as unknown as Worker).postMessage({ id, ...msg })
   try {
     const { model, processor } = await load((progress) => post({ type: 'progress', progress }))
-    if (type === 'load') return post({ type: 'ready' })
+    if (type === 'load') return post({ type: 'ready', loadedWith })
 
-    const blob = ev.data.blob as Blob
-    const bitmap = await createImageBitmap(blob)
-    const image = await RawImage.fromBlob(blob)
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { pixel_values } = await (processor as any)(image)
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { output_image } = await (model as any)({ input_image: pixel_values })
-    const mask = await RawImage.fromTensor(output_image[0].sigmoid().mul(255).to('uint8'))
-    const result = await compose(bitmap, mask.data as Uint8ClampedArray, mask.width, mask.height)
-    bitmap.close()
-    post({ type: 'result', blob: result })
+    let stage = 'leer foto'
+    try {
+      const blob = ev.data.blob as Blob
+      const bitmap = await createImageBitmap(blob)
+      const image = await RawImage.fromBlob(blob)
+      stage = 'preparar'
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { pixel_values } = await (processor as any)(image)
+      stage = 'modelo'
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const out = await (model as any)({ input_image: pixel_values })
+      const tensor = out.output_image ?? Object.values(out)[0]
+      stage = 'máscara'
+      const mask = await RawImage.fromTensor(tensor[0].sigmoid().mul(255).to('uint8'))
+      stage = 'componer'
+      const result = await compose(bitmap, mask.data as Uint8ClampedArray, mask.width, mask.height)
+      bitmap.close()
+      post({ type: 'result', blob: result, loadedWith })
+    } catch (e) {
+      throw new Error(`[${stage} · ${loadedWith}] ${e instanceof Error ? e.message : String(e)}`)
+    }
   } catch (e) {
     post({ type: 'error', message: e instanceof Error ? e.message : String(e) })
   }

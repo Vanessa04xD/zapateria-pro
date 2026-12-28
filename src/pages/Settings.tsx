@@ -5,7 +5,7 @@ import QRCode from 'qrcode'
 import { Copy, ExternalLink, LogOut, Share2 } from 'lucide-react'
 import { useSession, useStore } from '../lib/session'
 import { reindexPhotos, reprocessPhotos, useUpdateStore } from '../lib/queries'
-import { setStudioEnabled, useStudioEnabled, useStudioStatus, warmUpStudio } from '../lib/studio'
+import { setStudioEnabled, studioLastError, useStudioEnabled, useStudioStatus, warmUpStudio } from '../lib/studio'
 import { useModelStatus, warmUpModel, EMBED_MODEL } from '../lib/embeddings'
 import { errorMessage } from '../lib/supabase'
 import { PageHeader } from '../components/AppShell'
@@ -54,7 +54,9 @@ export default function Settings() {
     try {
       setReproc({ done: 0, total: 0 })
       const r = await reprocessPhotos(store.id, (done, total) => setReproc({ done, total }))
-      toast.success(r.total ? `${r.improved} de ${r.total} fotos quedaron con fondo de estudio` : 'Todas las fotos ya estaban procesadas')
+      if (!r.total) toast.success('Todas las fotos ya estaban procesadas')
+      else if (r.improved === r.total) toast.success(`${r.total} fotos quedaron con fondo de estudio`)
+      else toast.error(`${r.improved} de ${r.total} fotos se procesaron. ${studioLastError() ?? ''}`, { duration: 15000 })
     } catch (e) { toast.error(errorMessage(e)) } finally { setReproc(null) }
   }
 
