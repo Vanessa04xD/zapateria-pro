@@ -47,6 +47,11 @@ export function PhotoPicker({ files, onChange, max = 4, hint }: { files: Blob[];
           <Sparkles className="size-4" /> Preparando el estudio de fotos: {Math.round(studio.progress * 100)}% (solo la primera vez)
         </p>
       )}
+      {studioEnabled() && studio.state === 'error' && (
+        <p className="text-sm text-signal font-medium mt-2">
+          El fondo no se pudo limpiar: {studio.error}. La foto se guarda igual y puedes procesarla después en Ajustes → Estudio de fotos.
+        </p>
+      )}
       {hint && <p className="text-sm text-graphite mt-2">{hint}</p>}
       <input ref={camRef} type="file" accept="image/*" capture="environment" className="sr-only" onChange={(e) => { add(e.target.files); e.target.value = '' }} />
       <input ref={galRef} type="file" accept="image/*" multiple className="sr-only" onChange={(e) => { add(e.target.files); e.target.value = '' }} />
@@ -57,6 +62,7 @@ export function PhotoPicker({ files, onChange, max = 4, hint }: { files: Blob[];
 function Thumb({ file, primary, onRemove, index }: { file: Blob; primary: boolean; onRemove: () => void; index: number }) {
   const [url, setUrl] = useState<string | null>(null)
   const [state, setState] = useState<'working' | 'clean' | 'original'>('working')
+  const [err, setErr] = useState<string | null>(null)
 
   useEffect(() => {
     let alive = true
@@ -64,8 +70,9 @@ function Thumb({ file, primary, onRemove, index }: { file: Blob; primary: boolea
     const raw = URL.createObjectURL(file)
     setUrl(raw)
     setState('working')
-    processPhoto(file).then(({ blob, processed }) => {
+    processPhoto(file).then(({ blob, processed, error }) => {
       if (!alive) return
+      setErr(error ?? null)
       created = URL.createObjectURL(blob)
       setUrl(created)
       setState(processed ? 'clean' : 'original')
@@ -84,6 +91,7 @@ function Thumb({ file, primary, onRemove, index }: { file: Blob; primary: boolea
       <div className="absolute left-1.5 bottom-1.5 flex gap-1">
         {primary && <span className="rounded-full bg-lime px-2 py-0.5 text-[0.65rem] font-bold text-ink">Principal</span>}
         {state === 'clean' && <span className="rounded-full bg-ink/80 px-1.5 py-0.5 text-[0.65rem] font-bold text-white inline-flex items-center gap-0.5"><Sparkles className="size-3" />Estudio</span>}
+        {state === 'original' && err && <span title={err} className="rounded-full bg-signal px-1.5 py-0.5 text-[0.65rem] font-bold text-white">Sin estudio</span>}
       </div>
       <button type="button" onClick={onRemove} className="absolute right-1.5 top-1.5 grid size-7 place-items-center rounded-full bg-ink/70 text-white" aria-label={`Quitar foto ${index + 1}`}>
         <X className="size-3.5" />

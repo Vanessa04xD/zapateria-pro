@@ -12,7 +12,8 @@ import { AutoModel, AutoProcessor, RawImage, env, type PreTrainedModel } from '@
 env.allowLocalModels = false
 env.useBrowserCache = true
 
-const MODEL_ID = (import.meta.env.VITE_BG_MODEL as string) || 'onnx-community/BiRefNet_lite-ONNX'
+// Repo con los pesos ONNX para AutoModel (model.onnx / model_fp16.onnx). Licencia MIT.
+const MODEL_ID = (import.meta.env.VITE_BG_MODEL as string) || 'onnx-community/BiRefNet_lite'
 const OUT = 1080            // lado de la imagen final
 const FILL = 0.82           // cuánto del ancho/alto ocupa el zapato
 
@@ -33,12 +34,18 @@ function load(onProgress: (p: number) => void): Promise<Loaded> {
     loading = (async () => {
       const hasGPU = 'gpu' in navigator && !!(await (navigator as Navigator & { gpu: { requestAdapter: () => Promise<unknown> } }).gpu.requestAdapter().catch(() => null))
       const processor = await AutoProcessor.from_pretrained(MODEL_ID, { progress_callback })
-      const model = await AutoModel.from_pretrained(MODEL_ID, {
-        dtype: 'fp16',
-        device: hasGPU ? 'webgpu' : 'wasm',
-        progress_callback,
-      })
-      return { model, processor }
+      // Intenta GPU primero (rápido); si no hay o falla, usa el procesador del teléfono.
+      const attempts: { device: 'webgpu' | 'wasm'; dtype: 'fp16' | 'fp32' }[] = hasGPU
+        ? [{ device: 'webgpu', dtype: 'fp16' }, { device: 'wasm', dtype: 'fp16' }]
+        : [{ device: 'wasm', dtype: 'fp16' }]
+      let lastErr: unknown
+      for (const a of attempts) {
+        try {
+          const model = await AutoModel.from_pretrained(MODEL_ID, { ...a, progress_callback })
+          return { model, processor }
+        } catch (e) { lastErr = e }
+      }
+      throw lastErr instanceof Error ? lastErr : new Error(String(lastErr))
     })().catch((e) => { loading = null; throw e })
   }
   return loading

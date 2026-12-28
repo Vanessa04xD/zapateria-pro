@@ -12,7 +12,11 @@ const ENABLED_KEY = 'horma.studio'
 let worker: Worker | null = null
 let seq = 0
 const pending = new Map<number, { resolve: (b: Blob) => void; reject: (e: Error) => void }>()
-const cache = new WeakMap<Blob, Promise<{ blob: Blob; processed: boolean }>>()
+const cache = new WeakMap<Blob, Promise<{ blob: Blob; processed: boolean; error?: string }>>()
+let lastError: string | null = null
+
+/** Último error del estudio en este dispositivo (para mostrarlo en pantalla). */
+export function studioLastError() { return lastError }
 let status: Status = { state: 'idle', progress: 0 }
 const listeners = new Set<() => void>()
 
@@ -60,7 +64,7 @@ function runStudio(blob: Blob): Promise<Blob> {
  * Devuelve la foto lista para mostrar. `processed` indica si se le quitó el fondo.
  * Llamarla varias veces con el mismo Blob no repite el trabajo.
  */
-export function processPhoto(original: Blob): Promise<{ blob: Blob; processed: boolean }> {
+export function processPhoto(original: Blob): Promise<{ blob: Blob; processed: boolean; error?: string }> {
   const hit = cache.get(original)
   if (hit) return hit
   const job = (async () => {
@@ -68,8 +72,12 @@ export function processPhoto(original: Blob): Promise<{ blob: Blob; processed: b
     if (!studioEnabled()) return { blob: base, processed: false }
     try {
       return { blob: await runStudio(base), processed: true }
-    } catch {
-      return { blob: base, processed: false }
+    } catch (e) {
+      lastError = e instanceof Error ? e.message : String(e)
+      // No se memoriza el fallo: al guardar se vuelve a intentar.
+      cache.delete(original)
+      listeners.forEach((l) => l())
+      return { blob: base, processed: false, error: lastError }
     }
   })()
   cache.set(original, job)
