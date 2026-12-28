@@ -4,7 +4,8 @@
  */
 import { useSyncExternalStore } from 'react'
 
-export const EMBED_MODEL = (import.meta.env.VITE_EMBED_MODEL as string) || 'Xenova/mobileclip_s0'
+/** Identifica con qué modelo y precisión se calculó una huella (solo se comparan huellas del mismo tipo). */
+export const EMBED_MODEL = `${(import.meta.env.VITE_EMBED_MODEL as string) || 'Xenova/mobileclip_s0'}:fp32`
 export const EMBED_DIM = 512
 
 type Status = { state: 'idle' | 'loading' | 'ready' | 'error'; progress: number; error?: string }

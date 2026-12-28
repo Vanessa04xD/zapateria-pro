@@ -30,13 +30,9 @@ function load(onProgress: (p: number) => void): Promise<Loaded> {
     }
     loading = (async () => {
       const processor = await AutoProcessor.from_pretrained(MODEL_ID, { progress_callback })
-      let model: CLIPVisionModelWithProjection
-      try {
-        model = (await CLIPVisionModelWithProjection.from_pretrained(MODEL_ID, { dtype: 'q8', progress_callback })) as CLIPVisionModelWithProjection
-      } catch {
-        // Algunos modelos no publican versión cuantizada
-        model = (await CLIPVisionModelWithProjection.from_pretrained(MODEL_ID, { dtype: 'fp32', progress_callback })) as CLIPVisionModelWithProjection
-      }
+      // Precisión completa: la versión cuantizada (q8) de MobileCLIP daba huellas casi al azar
+      // (dos fotos del mismo zapato se parecían menos que dos zapatos distintos).
+      const model = (await CLIPVisionModelWithProjection.from_pretrained(MODEL_ID, { dtype: 'fp32', progress_callback })) as CLIPVisionModelWithProjection
       return { processor, model }
     })().catch((e) => { loading = null; throw e })
   }

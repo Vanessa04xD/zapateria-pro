@@ -149,19 +149,21 @@ export function useDeletePhoto(storeId: string, variantId: string) {
 }
 
 /** Recalcula embeddings de fotos que no lo tienen o que se generaron con otro modelo. */
-export async function reindexPhotos(storeId: string, onProgress: (done: number, total: number) => void) {
+export async function reindexPhotos(storeId: string, onProgress: (done: number, total: number) => void, limit = 500) {
   const { data, error } = await supabase
     .from('variant_photos')
     .select('id, storage_path, original_path, model')
     .eq('store_id', storeId)
-    .or(`model.is.null,model.neq.${EMBED_MODEL}`)
+    .or(`model.is.null,model.neq."${EMBED_MODEL}"`)
+    .limit(limit)
   if (error) throw error
   const rows = data ?? []
   for (let i = 0; i < rows.length; i++) {
     const { data: file, error: dlErr } = await supabase.storage.from(PHOTO_BUCKET).download(rows[i].original_path ?? rows[i].storage_path)
     if (dlErr) continue
     const emb = await embedImage(file)
-    await supabase.from('variant_photos').update({ embedding: toPgVector(emb), model: EMBED_MODEL }).eq('id', rows[i].id)
+    // La huella limpia se recalcula después con el mismo modelo
+    await supabase.from('variant_photos').update({ embedding: toPgVector(emb), model: EMBED_MODEL, embedding_clean: null }).eq('id', rows[i].id)
     onProgress(i + 1, rows.length)
   }
   return rows.length

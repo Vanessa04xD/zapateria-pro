@@ -5,7 +5,7 @@ import { useEffect, type ReactNode } from 'react'
 import { useSession } from '../lib/session'
 import { useCart } from '../lib/cart'
 import { shouldAutoDownload, warmUpModel } from '../lib/embeddings'
-import { indexCleanPhotos } from '../lib/queries'
+import { indexCleanPhotos, reindexPhotos } from '../lib/queries'
 
 const NAV = [
   { to: '/inventario', label: 'Inventario', icon: Boxes },
@@ -29,7 +29,13 @@ export function AppShell() {
   const storeId = current?.store.id
   useEffect(() => {
     if (!storeId) return
-    const run = () => { if (document.visibilityState === 'visible') indexCleanPhotos(storeId).catch(() => {}) }
+    const run = async () => {
+      // Solo con WiFi: calcular huellas descarga el modelo (unos 45 MB la primera vez)
+      if (document.visibilityState !== 'visible' || !shouldAutoDownload()) return
+      // Primero las fotos con huella vieja (otro modelo), luego las huellas de las fotos de estudio
+      await reindexPhotos(storeId, () => {}, 15).catch(() => {})
+      await indexCleanPhotos(storeId).catch(() => {})
+    }
     const t = setTimeout(run, 6000)
     const i = setInterval(run, 90_000)
     return () => { clearTimeout(t); clearInterval(i) }
