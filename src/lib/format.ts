@@ -1,4 +1,5 @@
-export function money(n: number | string, currency = 'USD'): string {
+export function money(n: number | string | null | undefined, currency = 'USD'): string {
+  if (n === null || n === undefined || n === '') return 'Sin precio'
   return new Intl.NumberFormat('es-SV', { style: 'currency', currency, minimumFractionDigits: 2 }).format(Number(n))
 }
 

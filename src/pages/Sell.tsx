@@ -23,6 +23,7 @@ export default function Sell() {
   const [done, setDone] = useState<(Sale & { lines: typeof cart.lines }) | null>(null)
 
   const change = payment === 'cash' && received ? parseFloat(received) - cart.total : null
+  const missingPrice = cart.lines.some((l) => l.needs_price && !(l.unit_price > 0))
 
   const confirm = async () => {
     try {
@@ -71,7 +72,7 @@ export default function Sell() {
                         <input
                           type="number" inputMode="decimal" step="0.01" min="0" value={l.unit_price}
                           onChange={(e) => cart.setPrice(l.variant_id, l.size, parseFloat(e.target.value || '0'))}
-                          className="w-20 h-9 rounded-full bg-mist px-3 text-right font-semibold tabular-nums focus:bg-plate focus:ring-2 focus:ring-ink/10 focus:outline-none"
+                          className={clsx('w-20 h-9 rounded-full px-3 text-right font-semibold tabular-nums focus:bg-plate focus:ring-2 focus:ring-ink/10 focus:outline-none', l.needs_price && !(l.unit_price > 0) ? 'bg-signal/10 ring-2 ring-signal' : 'bg-mist')}
                           aria-label="Precio unitario"
                         />
                       </label>
@@ -109,7 +110,8 @@ export default function Sell() {
                 <span className="text-graphite">Total</span>
                 <span className="display text-4xl tabular-nums">{money(cart.total, store.currency)}</span>
               </div>
-              <Button size="lg" className="w-full" loading={sale.isPending} onClick={confirm}>Cobrar {money(cart.total, store.currency)}</Button>
+              {missingPrice && <p className="text-sm text-signal font-semibold mb-2">Hay zapatos sin precio: escríbelo en el recuadro rojo.</p>}
+              <Button size="lg" className="w-full" loading={sale.isPending} disabled={missingPrice} onClick={confirm}>Cobrar {money(cart.total, store.currency)}</Button>
             </div>
           </>
         )}
@@ -134,7 +136,7 @@ function QuickAdd() {
 
   const add = () => {
     if (!pick || !size) return
-    cart.add({ variant_id: pick.variant_id, size, qty: 1, unit_price: Number(pick.price), name: pick.name, color_name: pick.color_name, photo_path: pick.photo_path, max: pick.sizes[size] })
+    cart.add({ variant_id: pick.variant_id, size, qty: 1, unit_price: pick.price ?? 0, needs_price: pick.price == null, name: pick.name, color_name: pick.color_name, photo_path: pick.photo_path, max: pick.sizes[size] })
     setPick(null); setSize(null); setQ('')
   }
 

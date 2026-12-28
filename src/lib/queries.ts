@@ -197,7 +197,7 @@ export interface NewProductInput {
   brand: string
   category: string
   gender: string
-  price: number
+  price: number | null
   cost: number | null
   description: string
   variants: NewVariantInput[]
@@ -247,31 +247,52 @@ export function useCreateProduct(storeId: string) {
           if (mErr) throw mErr
         }
       }
-      return { productId: product.id, variantIds }
+      return { productId: product.id as string, code: product.code as number, variantIds }
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['inventory', storeId] }),
   })
 }
 
+/** Agrega un color nuevo (con fotos y pares) a un modelo existente. */
+export async function addVariantToProduct(storeId: string, productId: string, v: NewVariantInput): Promise<string> {
+  const { data: variant, error } = await supabase
+    .from('variants')
+    .insert({ store_id: storeId, product_id: productId, color_name: v.color_name.trim(), color_hex: v.color_hex })
+    .select()
+    .single()
+  if (error) throw error
+  for (let i = 0; i < v.photos.length; i++) await savePhoto(storeId, variant.id, v.photos[i], i === 0)
+  const rows = Object.entries(v.stock).filter(([, q]) => q > 0)
+    .map(([size, qty]) => ({ store_id: storeId, variant_id: variant.id, size, qty, kind: 'entry' as const, note: 'Inventario inicial' }))
+  if (rows.length) {
+    const { error: mErr } = await supabase.from('stock_movements').insert(rows)
+    if (mErr) throw mErr
+  }
+  return variant.id as string
+}
+
+/** Suma pares a un color que ya existe (y opcionalmente una foto más para mejorar la búsqueda). */
+export async function addPairsToVariant(storeId: string, variantId: string, stock: Record<string, number>, extraPhoto?: Blob, note = 'Carga de inventario') {
+  const rows = Object.entries(stock).filter(([, q]) => q > 0)
+    .map(([size, qty]) => ({ store_id: storeId, variant_id: variantId, size, qty, kind: 'entry' as const, note }))
+  if (!rows.length) throw new Error('No hay pares que sumar')
+  const { error } = await supabase.from('stock_movements').insert(rows)
+  if (error) throw error
+  if (extraPhoto) {
+    const { count } = await supabase.from('variant_photos').select('id', { count: 'exact', head: true }).eq('variant_id', variantId)
+    if ((count ?? 0) < 5) await savePhoto(storeId, variantId, extraPhoto, (count ?? 0) === 0).catch(() => undefined)
+  }
+}
+
+export async function productCode(productId: string): Promise<number | null> {
+  const { data } = await supabase.from('products').select('code').eq('id', productId).single()
+  return (data?.code as number) ?? null
+}
+
 export function useAddVariant(storeId: string, productId: string) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (v: NewVariantInput) => {
-      const { data: variant, error } = await supabase
-        .from('variants')
-        .insert({ store_id: storeId, product_id: productId, color_name: v.color_name.trim(), color_hex: v.color_hex })
-        .select()
-        .single()
-      if (error) throw error
-      for (let i = 0; i < v.photos.length; i++) await savePhoto(storeId, variant.id, v.photos[i], i === 0)
-      const rows = Object.entries(v.stock).filter(([, q]) => q > 0)
-        .map(([size, qty]) => ({ store_id: storeId, variant_id: variant.id, size, qty, kind: 'entry' as const, note: 'Inventario inicial' }))
-      if (rows.length) {
-        const { error: mErr } = await supabase.from('stock_movements').insert(rows)
-        if (mErr) throw mErr
-      }
-      return variant.id as string
-    },
+    mutationFn: (v: NewVariantInput) => addVariantToProduct(storeId, productId, v),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['inventory', storeId] }),
   })
 }
@@ -328,15 +349,15 @@ export function useStockMovement(storeId: string, variantId: string) {
 
 export interface PhotoMatch { item: InventoryItem; similarity: number }
 
-export async function searchByPhoto(storeId: string, file: Blob): Promise<PhotoMatch[]> {
-  const blob = await processForSearch(file)
+/** Busca si una foto nueva se parece a algo ya registrado (usa la versión de estudio de la foto). */
+export async function findSimilar(storeId: string, file: Blob, k = 3): Promise<PhotoMatch[]> {
+  const { blob } = await processPhoto(file)
   const embedding = await embedImage(blob)
-  const { data, error } = await supabase.rpc('match_variants', {
-    p_store: storeId,
-    p_embedding: toPgVector(embedding),
-    p_model: EMBED_MODEL,
-    p_k: 3,
-  })
+  return matchEmbedding(storeId, embedding, k)
+}
+
+async function matchEmbedding(storeId: string, embedding: number[], k: number): Promise<PhotoMatch[]> {
+  const { data, error } = await supabase.rpc('match_variants', { p_store: storeId, p_embedding: toPgVector(embedding), p_model: EMBED_MODEL, p_k: k })
   if (error) throw error
   const matches = (data ?? []) as { variant_id: string; similarity: number }[]
   if (!matches.length) return []
@@ -344,6 +365,12 @@ export async function searchByPhoto(storeId: string, file: Blob): Promise<PhotoM
   if (iErr) throw iErr
   const byId = new Map((items as InventoryItem[]).map((i) => [i.variant_id, i]))
   return matches.flatMap((m) => (byId.has(m.variant_id) ? [{ item: byId.get(m.variant_id)!, similarity: m.similarity }] : []))
+}
+
+export async function searchByPhoto(storeId: string, file: Blob): Promise<PhotoMatch[]> {
+  const blob = await processForSearch(file)
+  const embedding = await embedImage(blob)
+  return matchEmbedding(storeId, embedding, 3)
 }
 
 // ---------------------------------------------------------------- Ventas

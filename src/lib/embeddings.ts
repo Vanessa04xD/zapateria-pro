@@ -50,7 +50,19 @@ export function warmUpModel() {
   getWorker().postMessage({ id: ++seq, type: 'load' })
 }
 
+const embedCache = new WeakMap<Blob, Promise<number[]>>()
+
+/** Embedding de una imagen. Memorizado: la misma foto no se calcula dos veces. */
 export function embedImage(blob: Blob): Promise<number[]> {
+  const hit = embedCache.get(blob)
+  if (hit) return hit
+  const job = embedImageRaw(blob)
+  embedCache.set(blob, job)
+  job.catch(() => embedCache.delete(blob))
+  return job
+}
+
+function embedImageRaw(blob: Blob): Promise<number[]> {
   const id = ++seq
   return new Promise((resolve, reject) => {
     pending.set(id, { resolve, reject })

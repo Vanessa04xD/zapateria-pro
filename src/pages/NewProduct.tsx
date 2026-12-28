@@ -23,8 +23,8 @@ export default function NewProduct() {
   async function submit(e: FormEvent) {
     e.preventDefault()
     if (!form.category) return toast.error('Elige el tipo de zapato')
-    const price = parseFloat(form.price)
-    if (Number.isNaN(price) || price < 0) return toast.error('Revisa el precio')
+    const price = form.price ? parseFloat(form.price) : null
+    if (price !== null && (Number.isNaN(price) || price < 0)) return toast.error('Revisa el precio')
     const names = variants.map((v) => v.color_name.trim().toLowerCase())
     if (new Set(names).size !== names.length) return toast.error('Hay dos colores con el mismo nombre')
     for (const v of variants) {
@@ -79,7 +79,7 @@ export default function NewProduct() {
           <div className="grid grid-cols-2 gap-3">
             <Field label="Marca"><Input value={form.brand} onChange={upd('brand')} placeholder="Opcional" /></Field>
             <Field label="Precio de venta">
-              <Input required inputMode="decimal" type="number" step="0.01" min="0" value={form.price} onChange={upd('price')} placeholder="0.00" />
+              <Input inputMode="decimal" type="number" step="0.01" min="0" value={form.price} onChange={upd('price')} placeholder="Después" />
             </Field>
           </div>
           <div className="rounded-md bg-lavender/60 p-4">
@@ -108,12 +108,13 @@ export default function NewProduct() {
             <VariantEditor
               key={i}
               index={i}
+              gender={form.gender}
               value={v}
               onChange={(nv) => setVariants((vs) => vs.map((x, j) => (j === i ? nv : x)))}
               onRemove={variants.length > 1 ? () => setVariants((vs) => vs.filter((_, j) => j !== i)) : undefined}
             />
           ))}
-          <Button type="button" variant="secondary" className="w-full" onClick={() => setVariants((vs) => [...vs, { ...emptyVariant(), stock: Object.fromEntries(Object.keys(vs[vs.length - 1].stock).map((s) => [s, 0])) }])}>
+          <Button type="button" variant="secondary" className="w-full" onClick={() => setVariants((vs) => [...vs, emptyVariant()])}>
             <Plus className="size-5" /> Agregar otro color
           </Button>
         </div>

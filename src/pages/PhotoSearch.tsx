@@ -135,7 +135,7 @@ function MatchCard({ match, rank, currency }: { match: PhotoMatch; rank: number;
 
   const add = () => {
     if (!size) return
-    cart.add({ variant_id: item.variant_id, size, qty: 1, unit_price: Number(item.price), name: item.name, color_name: item.color_name, photo_path: item.photo_path, max: item.sizes[size] })
+    cart.add({ variant_id: item.variant_id, size, qty: 1, unit_price: item.price ?? 0, needs_price: item.price == null, name: item.name, color_name: item.color_name, photo_path: item.photo_path, max: item.sizes[size] })
     toast.success(`${item.name} talla ${size} en la venta`, { action: { label: 'Ir a vender', onClick: () => nav('/vender') } })
     setSize(null)
   }

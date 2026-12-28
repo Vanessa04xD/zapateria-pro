@@ -41,7 +41,7 @@ export default function VariantDetail() {
   const addToCart = () => {
     if (!selected) return
     cart.add({
-      variant_id: variant.id, size: selected, qty: 1, unit_price: Number(price),
+      variant_id: variant.id, size: selected, qty: 1, unit_price: price ?? 0, needs_price: price == null,
       name, color_name: variant.color_name, photo_path: photos[0]?.storage_path ?? null, max: stock[selected],
     })
     toast.success(`${name} talla ${selected} en la venta`, { action: { label: 'Ir a vender', onClick: () => nav('/vender') } })
@@ -156,7 +156,7 @@ export default function VariantDetail() {
       <AdjustSheet open={panel === 'adjust'} onClose={() => setPanel(null)} storeId={store.id} variantId={variant.id} stock={stock} />
       <PhotosSheet open={panel === 'photos'} onClose={() => setPanel(null)} storeId={store.id} variantId={variant.id} photos={photos} />
       <EditSheet open={panel === 'edit'} onClose={() => setPanel(null)} storeId={store.id} product={product} variant={variant} />
-      <AddColorSheet open={panel === 'color'} onClose={() => setPanel(null)} storeId={store.id} productId={product.id} sizes={Object.keys(stock)} />
+      <AddColorSheet open={panel === 'color'} onClose={() => setPanel(null)} storeId={store.id} productId={product.id} sizes={Object.keys(stock)} gender={product.gender} />
     </div>
   )
 }
@@ -294,7 +294,7 @@ function PhotosSheet({ open, onClose, storeId, variantId, photos }: { open: bool
 
 function EditSheet({ open, onClose, storeId, product, variant }: {
   open: boolean; onClose: () => void; storeId: string
-  product: { id: string; code: number; name: string | null; brand: string | null; category: string | null; gender: string | null; price: number; cost: number | null; description: string | null; active: boolean }
+  product: { id: string; code: number; name: string | null; brand: string | null; category: string | null; gender: string | null; price: number | null; cost: number | null; description: string | null; active: boolean }
   variant: { id: string; color_name: string; price: number | null; active: boolean }
 }) {
   const up = useUpdateProduct(storeId)
@@ -303,7 +303,7 @@ function EditSheet({ open, onClose, storeId, product, variant }: {
   useEffect(() => {
     if (open) setF({
       name: product.name ?? '', brand: product.brand ?? '', category: product.category ?? '', gender: product.gender ?? '',
-      price: String(product.price), cost: product.cost != null ? String(product.cost) : '', description: product.description ?? '',
+      price: product.price != null ? String(product.price) : '', cost: product.cost != null ? String(product.cost) : '', description: product.description ?? '',
       color_name: variant.color_name, variantPrice: variant.price != null ? String(variant.price) : '',
     })
   }, [open, product, variant])
@@ -313,7 +313,7 @@ function EditSheet({ open, onClose, storeId, product, variant }: {
     try {
       await up.mutateAsync({ id: product.id, patch: {
         name: f.name.trim() || null, brand: f.brand.trim() || null, category: f.category || null, gender: f.gender || null,
-        price: parseFloat(f.price), cost: f.cost ? parseFloat(f.cost) : null, description: f.description.trim() || null,
+        price: f.price ? parseFloat(f.price) : null, cost: f.cost ? parseFloat(f.cost) : null, description: f.description.trim() || null,
       } })
       await uv.mutateAsync({ id: variant.id, patch: { color_name: f.color_name.trim(), price: f.variantPrice ? parseFloat(f.variantPrice) : null } })
       toast.success('Cambios guardados')
@@ -361,11 +361,12 @@ function EditSheet({ open, onClose, storeId, product, variant }: {
 
 // ---------------------------------------------------------------- Agregar color
 
-function AddColorSheet({ open, onClose, storeId, productId, sizes }: { open: boolean; onClose: () => void; storeId: string; productId: string; sizes: string[] }) {
+function AddColorSheet({ open, onClose, storeId, productId, sizes, gender }: { open: boolean; onClose: () => void; storeId: string; productId: string; sizes: string[]; gender: string | null }) {
   const mut = useAddVariant(storeId, productId)
   const nav = useNavigate()
   const [v, setV] = useState<NewVariantInput>(emptyVariant())
-  useEffect(() => { if (open) setV({ ...emptyVariant(), stock: Object.fromEntries(sizes.map((s) => [s, 0])) }) }, [open, sizes])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (open) setV({ ...emptyVariant(), stock: Object.fromEntries(sizes.map((s) => [s, 0])) }) }, [open])
 
   const save = async () => {
     const err = validateVariant(v)
@@ -381,7 +382,7 @@ function AddColorSheet({ open, onClose, storeId, productId, sizes }: { open: boo
   return (
     <Sheet open={open} onClose={onClose} title="Agregar color"
       footer={<Button className="w-full" loading={mut.isPending} onClick={save}>Guardar color</Button>}>
-      <VariantEditor value={v} onChange={setV} index={0} />
+      <VariantEditor value={v} onChange={setV} index={0} gender={gender} />
     </Sheet>
   )
 }

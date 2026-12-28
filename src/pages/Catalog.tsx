@@ -79,7 +79,7 @@ export default function Catalog() {
                   </div>
                   <h2 className="mt-2.5 px-1 font-bold leading-tight line-clamp-1">{i.name}</h2>
                   <div className="px-1 flex items-center gap-1.5 text-sm text-graphite"><ColorDot hex={i.color_hex} className="size-3" />{i.color_name}</div>
-                  <div className="px-1 mt-1 font-bold tabular-nums">{money(i.price, data.store.currency)}</div>
+                  <div className="px-1 mt-1 font-bold tabular-nums">{i.price == null ? 'Consultar precio' : money(i.price, data.store.currency)}</div>
                   <div className="px-1 pb-1.5 text-xs text-graphite mt-1 tabular-nums">Tallas {sortSizes(i.sizes).join(' · ')}</div>
                 </button>
               </li>
@@ -103,7 +103,7 @@ function ProductModal({ item, siblings, onPick, onClose, whatsapp, currency, sto
   useEffect(() => { const h = (e: KeyboardEvent) => e.key === 'Escape' && onClose(); addEventListener('keydown', h); return () => removeEventListener('keydown', h) }, [onClose])
   useEffect(() => { setSize(presetSize && item.sizes.includes(presetSize) ? presetSize : null) }, [item, presetSize])
 
-  const msg = `Hola ${storeName}, me interesa: ${item.name} color ${item.color_name}${size ? `, talla ${size}` : ''} (${money(item.price, currency)}). ¿Está disponible?`
+  const msg = `Hola ${storeName}, me interesa: ${item.name} color ${item.color_name}${size ? `, talla ${size}` : ''}${item.price != null ? ` (${money(item.price, currency)})` : ''}. ¿Está disponible?`
   const href = whatsapp ? `https://wa.me/${whatsapp}?text=${encodeURIComponent(msg)}` : null
 
   return (
@@ -118,7 +118,7 @@ function ProductModal({ item, siblings, onPick, onClose, whatsapp, currency, sto
         <div className="p-5">
           <h2 className="text-2xl font-bold leading-tight">{item.name}</h2>
           <p className="text-graphite">{[item.brand, item.category, item.gender].filter(Boolean).join(' · ')}</p>
-          <div className="display text-4xl tabular-nums mt-3">{money(item.price, currency)}</div>
+          <div className="display text-4xl tabular-nums mt-3">{item.price == null ? 'Consultar' : money(item.price, currency)}</div>
           {item.description && <p className="mt-3 text-[0.95rem] leading-relaxed">{item.description}</p>}
 
           {siblings.length > 1 && (

@@ -27,7 +27,7 @@ export interface InventoryItem {
   brand: string | null
   category: string | null
   gender: string | null
-  price: number
+  price: number | null
   color_name: string
   color_hex: string | null
   active: boolean
@@ -48,7 +48,7 @@ export interface Product {
   category: string | null
   gender: string | null
   description: string | null
-  price: number
+  price: number | null
   cost: number | null
   active: boolean
 }
@@ -103,6 +103,8 @@ export interface CartLine {
   color_name: string
   photo_path: string | null
   max: number
+  /** El zapato no tenía precio registrado: hay que ponerlo al cobrar */
+  needs_price?: boolean
 }
 
 export interface CatalogItem {
@@ -114,7 +116,7 @@ export interface CatalogItem {
   category: string | null
   gender: string | null
   description: string | null
-  price: number
+  price: number | null
   color_name: string
   color_hex: string | null
   created_at: string

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import clsx from 'clsx'
-import { ArrowUpRight, Plus, Search, SlidersHorizontal, X } from 'lucide-react'
+import { ArrowUpRight, Plus, Search, SlidersHorizontal, X, Zap } from 'lucide-react'
 import { useStore } from '../lib/session'
 import { useInventory } from '../lib/queries'
 import { codeLabel, money, sortSizes } from '../lib/format'
@@ -71,6 +71,7 @@ export default function Inventory() {
     models: new Set(data.map((i) => i.product_id)).size,
     low: data.filter((i) => i.active && Object.values(i.sizes).some((n) => n === 1)).length,
     out: data.filter((i) => i.active && i.total_qty <= 0).length,
+    pending: data.filter((i) => i.active && (i.price == null || !i.photo_path || (i.total_qty <= 0 && Object.keys(i.sizes).length === 0))).length,
   }), [data])
 
   const activeFilters = [color, category, gender].filter(Boolean).length
@@ -82,14 +83,20 @@ export default function Inventory() {
       <PageHeader
         title="Inventario"
         subtitle={store.name}
-        actions={<Link to="/inventario/nuevo"><Button aria-label="Registrar zapato"><Plus className="size-5" /> <span className="hidden sm:inline">Nuevo</span></Button></Link>}
+        actions={<>
+          <Link to="/inventario/carga" aria-label="Carga rápida"><Button variant="accent" className="px-3.5 sm:px-5"><Zap className="size-5" /> <span className="hidden sm:inline">Carga rápida</span></Button></Link>
+          <Link to="/inventario/nuevo" aria-label="Registrar zapato con varios colores"><Button className="px-3.5 sm:px-5"><Plus className="size-5" /> <span className="hidden sm:inline">Nuevo</span></Button></Link>
+        </>}
       />
 
       {data.length === 0 ? (
         <EmptyState
           title="Registra tu primer zapato"
           body="Toma una foto, elige el color y anota cuántos pares hay de cada talla. Con eso ya puedes buscarlo por foto y venderlo."
-          action={<Link to="/inventario/nuevo"><Button size="lg"><Plus className="size-5" /> Registrar zapato</Button></Link>}
+          action={<div className="flex flex-col gap-2 items-center">
+            <Link to="/inventario/carga"><Button size="lg" variant="accent"><Zap className="size-5" /> Empezar carga rápida</Button></Link>
+            <Link to="/inventario/nuevo" className="text-sm font-semibold text-graphite">o registrar uno con varios colores</Link>
+          </div>}
         />
       ) : (
         <div className="px-5 md:px-8">
@@ -123,6 +130,26 @@ export default function Inventory() {
               <p className={clsx('text-xs mt-1', stockF === 'out' ? 'text-white/70' : 'text-graphite')}>sin ninguna talla</p>
             </button>
           </section>
+
+          <Link to="/inventario/carga" className="mb-3 flex items-center gap-3 rounded-lg bg-lime p-4">
+            <span className="grid size-11 place-items-center rounded-full bg-ink text-lime"><Zap className="size-5" /></span>
+            <span className="flex-1">
+              <span className="block font-bold">Carga rápida</span>
+              <span className="block text-sm text-ink/70">Registra zapatos uno tras otro, contando con toques</span>
+            </span>
+            <RoundIcon tone="ink"><ArrowUpRight className="size-4" /></RoundIcon>
+          </Link>
+
+          {totals.pending > 0 && (
+            <Link to="/inventario/pendientes" className="mb-5 flex items-center gap-3 card p-4">
+              <span className="grid size-11 place-items-center rounded-full bg-signal/10 text-signal font-bold tabular-nums">{totals.pending}</span>
+              <span className="flex-1">
+                <span className="block font-bold">Pendientes de completar</span>
+                <span className="block text-sm text-graphite">Zapatos sin precio, sin foto o sin pares</span>
+              </span>
+              <RoundIcon tone="ink"><ArrowUpRight className="size-4" /></RoundIcon>
+            </Link>
+          )}
 
           {/* Búsqueda + filtros */}
           <div className="sticky top-0 z-20 -mx-5 md:-mx-8 px-5 md:px-8 py-2 bg-metal/90 backdrop-blur-md">
