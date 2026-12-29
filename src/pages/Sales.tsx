@@ -2,7 +2,9 @@ import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import clsx from 'clsx'
-import { Repeat, Undo2, Wallet } from 'lucide-react'
+import { CloudOff, Repeat, Undo2, Wallet } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
+import { discardPending, retryPending, syncPending, usePendingSales } from '../lib/offline'
 import { useIsOwner, useStore } from '../lib/session'
 import { useCart } from '../lib/cart'
 import { type SaleWithItems, useRefund, useSales, useVoidSale } from '../lib/queries'
@@ -62,6 +64,7 @@ export default function Sales() {
         </Link>
       } />
       <div className="px-4 md:px-8">
+        <PendingList storeId={store.id} currency={store.currency} />
         <div className="inline-flex card p-1" role="tablist">
           {(['today', 'week', 'month'] as Range[]).map((r) => (
             <button key={r} role="tab" aria-selected={range === r} onClick={() => setRange(r)}
@@ -262,5 +265,41 @@ function ReturnSheet({ sale, onClose }: { sale: SaleWithItems | null; onClose: (
         </div>
       )}
     </Sheet>
+  )
+}
+
+/** Ventas hechas sin internet que todavía no llegan a la base de datos. */
+function PendingList({ storeId, currency }: { storeId: string; currency: string }) {
+  const qc = useQueryClient()
+  const pending = usePendingSales(storeId)
+  const isOwner = useIsOwner()
+  if (!pending.length) return null
+  return (
+    <section className="mb-4 card p-4">
+      <h2 className="flex items-center gap-2 font-semibold"><CloudOff className="size-5" /> Guardadas en el teléfono</h2>
+      <p className="text-sm text-graphite mt-1">Se registran solas cuando hay internet. No borres los datos del navegador mientras haya ventas aquí.</p>
+      <ul className="mt-3 divide-y divide-rule">
+        {pending.map((p) => (
+          <li key={p.client_id} className="py-2.5 text-sm">
+            <div className="flex justify-between gap-2">
+              <span className="min-w-0">
+                <span className="block truncate">{p.lines.map((l) => `${l.name} ${l.size}`).join(', ')}</span>
+                <span className="text-graphite">{relativeDay(p.sold_at)} · {PAYMENT_LABEL[p.payment]}</span>
+              </span>
+              <span className="font-semibold tabular-nums">{money(p.lines.reduce((t, l) => t + l.qty * l.unit_price, 0), currency)}</span>
+            </div>
+            {p.error && (
+              <div className="mt-2 rounded-md bg-signal/10 p-2.5">
+                <p className="text-signal font-semibold">No se pudo registrar: {p.error}</p>
+                <div className="flex gap-2 mt-2">
+                  <Button size="sm" variant="secondary" onClick={() => { retryPending(storeId, p.client_id); syncPending(qc, storeId) }}>Reintentar</Button>
+                  {isOwner && <Button size="sm" variant="ghost" onClick={() => { if (confirm('¿Descartar esta venta? No quedará registrada ni descontará inventario.')) discardPending(storeId, p.client_id) }}>Descartar</Button>}
+                </div>
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }

@@ -5,7 +5,9 @@ import clsx from 'clsx'
 import { Camera, Check, Repeat, Search, Trash2, X } from 'lucide-react'
 import { useStore } from '../lib/session'
 import { useCart } from '../lib/cart'
-import { useExchange, useInventory, useRegisterSale } from '../lib/queries'
+import { useExchange, useInventory } from '../lib/queries'
+import { useQueryClient } from '@tanstack/react-query'
+import { chargeSale, useOnline } from '../lib/offline'
 import { PAYMENT_LABEL, money } from '../lib/format'
 import { errorMessage } from '../lib/supabase'
 import type { InventoryItem, PaymentMethod, Sale } from '../lib/types'
@@ -16,14 +18,16 @@ import { Button, ColorDot, Field, Input, Sheet, ShoePhoto, Stepper } from '../co
 export default function Sell() {
   const store = useStore()
   const cart = useCart()
-  const sale = useRegisterSale(store.id)
+  const qc = useQueryClient()
+  const online = useOnline()
+  const [charging, setCharging] = useState(false)
   const exchangeSale = useExchange(store.id)
   const ex = cart.exchange
   const [payment, setPayment] = useState<PaymentMethod>('cash')
   const [refundMethod, setRefundMethod] = useState<PaymentMethod>('cash')
   const [customer, setCustomer] = useState('')
   const [received, setReceived] = useState('')
-  const [done, setDone] = useState<(Sale & { lines: typeof cart.lines; credit?: number; refund?: number; refundMethod?: PaymentMethod }) | null>(null)
+  const [done, setDone] = useState<(Sale & { lines: typeof cart.lines; credit?: number; refund?: number; refundMethod?: PaymentMethod; pending?: boolean }) | null>(null)
 
   // En un cambio, el saldo a favor se descuenta; si sobra, se le devuelve a la clienta
   const credit = ex?.credit ?? 0
@@ -39,14 +43,29 @@ export default function Sell() {
         setDone({ ...s, lines: cart.lines, credit: s.credit_applied, refund: ret.refund_total, refundMethod })
         cart.setExchange(null)
       } else {
-        const s = await sale.mutateAsync({ lines: cart.lines, payment, customer })
-        setDone({ ...s, lines: cart.lines })
+        setCharging(true)
+        const s = await chargeSale(qc, { store_id: store.id, lines: cart.lines, payment, customer: customer.trim() || null })
+        if (s) {
+          qc.invalidateQueries({ queryKey: ['inventory', store.id] })
+          qc.invalidateQueries({ queryKey: ['sales', store.id] })
+          qc.invalidateQueries({ queryKey: ['variant'] })
+          setDone({ ...s, lines: cart.lines })
+        } else {
+          // Sin internet: queda guardada en el teléfono y se manda sola al volver la señal
+          setDone({
+            id: 'pendiente', store_id: store.id, number: 0, status: 'completed', payment_method: payment,
+            customer_name: customer.trim() || null, total: cart.total, note: null, created_at: new Date().toISOString(),
+            voided_at: null, credit_applied: 0, lines: cart.lines, pending: true,
+          })
+        }
       }
       cart.clear()
       setCustomer('')
       setReceived('')
     } catch (e) {
       toast.error(errorMessage(e))
+    } finally {
+      setCharging(false)
     }
   }
 
@@ -169,7 +188,9 @@ export default function Sell() {
                 <span className="display text-4xl tabular-nums">{money(ex ? (refundDue > 0 ? refundDue : due) : cart.total, store.currency)}</span>
               </div>
               {missingPrice && <p className="text-sm text-signal font-semibold mb-2">Hay zapatos sin precio: escríbelo en el recuadro rojo.</p>}
-              <Button size="lg" className="w-full" loading={sale.isPending || exchangeSale.isPending} disabled={missingPrice} onClick={charge}>{chargeLabel}</Button>
+              {!online && !ex && <p className="text-sm text-graphite mb-2">Sin internet: la venta se guarda en el teléfono y se registra sola cuando vuelva la señal.</p>}
+              {!online && ex && <p className="text-sm text-signal font-semibold mb-2">Los cambios necesitan internet. Conéctate para terminarlo.</p>}
+              <Button size="lg" className="w-full" loading={charging || exchangeSale.isPending} disabled={missingPrice || (!!ex && !online)} onClick={charge}>{chargeLabel}</Button>
             </div>
           </>
         )}
@@ -229,12 +250,12 @@ function QuickAdd() {
   )
 }
 
-function Receipt({ sale, currency, onNew }: { sale: Sale & { lines: { name: string; color_name: string; size: string; qty: number; unit_price: number }[]; credit?: number; refund?: number; refundMethod?: PaymentMethod }; currency: string; onNew: () => void }) {
+function Receipt({ sale, currency, onNew }: { sale: Sale & { lines: { name: string; color_name: string; size: string; qty: number; unit_price: number }[]; credit?: number; refund?: number; refundMethod?: PaymentMethod; pending?: boolean }; currency: string; onNew: () => void }) {
   const store = useStore()
   const credit = Number(sale.credit ?? 0), refund = Number(sale.refund ?? 0)
   const paid = Number(sale.total) - credit
   const text = [
-    `*${store.name}* — ${credit ? 'Cambio' : 'Venta'} #${sale.number}`,
+    `*${store.name}* — ${credit ? 'Cambio' : 'Venta'}${sale.pending ? '' : ` #${sale.number}`}`,
     ...sale.lines.map((l) => `${l.qty} × ${l.name} (${l.color_name}, talla ${l.size}) — ${money(l.qty * l.unit_price, currency)}`),
     `Total: ${money(sale.total, currency)}`,
     ...(credit ? [`Saldo del cambio: −${money(credit, currency)}`] : []),
@@ -248,7 +269,8 @@ function Receipt({ sale, currency, onNew }: { sale: Sale & { lines: { name: stri
       <div className="rounded-lg card overflow-hidden">
         <div className="bg-ink text-white p-6 text-center">
           <span className="mx-auto grid size-14 place-items-center rounded-full bg-lime text-ink"><Check className="size-7" /></span>
-          <h1 className="text-2xl font-bold mt-3">{credit ? 'Cambio listo' : `Venta #${sale.number}`}</h1>
+          <h1 className="text-2xl font-bold mt-3">{credit ? 'Cambio listo' : sale.pending ? 'Venta guardada' : `Venta #${sale.number}`}</h1>
+          {sale.pending && <p className="text-white/80 text-sm mt-1">Sin internet. Se registra sola cuando vuelva la señal.</p>}
           <p className="text-white/70">{PAYMENT_LABEL[sale.payment_method]}{sale.customer_name ? ` · ${sale.customer_name}` : ''}</p>
         </div>
         <ul className="divide-y divide-rule px-5">

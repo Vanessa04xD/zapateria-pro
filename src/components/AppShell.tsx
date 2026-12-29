@@ -1,4 +1,7 @@
-import { NavLink, Outlet } from 'react-router-dom'
+import { Link, NavLink, Outlet } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
+import { CloudOff, RefreshCw } from 'lucide-react'
+import { syncPending, useOnline, usePendingSales } from '../lib/offline'
 import clsx from 'clsx'
 import { Boxes, Camera, ReceiptText, Settings, ShoppingBag } from 'lucide-react'
 import { useEffect, type ReactNode } from 'react'
@@ -65,6 +68,7 @@ export function AppShell() {
       </aside>
 
       <main className="pb-32 md:pb-10">
+        {storeId && <OfflineBar storeId={storeId} />}
         <Outlet />
       </main>
 
@@ -106,5 +110,34 @@ export function PageHeader({ title, subtitle, description, actions }: { title: s
       </div>
       {actions && <div className="flex gap-2 shrink-0">{actions}</div>}
     </header>
+  )
+}
+
+/** Aviso de "sin internet" y de ventas guardadas en el teléfono; las manda solas al volver la señal. */
+function OfflineBar({ storeId }: { storeId: string }) {
+  const qc = useQueryClient()
+  const online = useOnline()
+  const pending = usePendingSales(storeId)
+  const failed = pending.filter((p) => p.error).length
+
+  useEffect(() => {
+    const run = () => { syncPending(qc, storeId).catch(() => {}) }
+    run()
+    addEventListener('online', run)
+    const i = setInterval(run, 60_000)
+    return () => { removeEventListener('online', run); clearInterval(i) }
+  }, [qc, storeId])
+
+  if (online && pending.length === 0) return null
+  return (
+    <div className="px-4 md:px-8 pt-3">
+      <Link to="/ventas" className={clsx('flex items-center gap-3 rounded-full px-4 py-2.5 text-sm font-semibold', failed ? 'bg-signal text-white' : online ? 'bg-lavender text-ink' : 'bg-ink text-white')}>
+        {online ? <RefreshCw className={clsx('size-4 shrink-0', !failed && 'animate-spin')} /> : <CloudOff className="size-4 shrink-0" />}
+        <span className="flex-1">
+          {!online && 'Sin internet. Puedes seguir vendiendo.'}
+          {pending.length > 0 && ` ${pending.length} ${pending.length === 1 ? 'venta guardada' : 'ventas guardadas'} en el teléfono${failed ? `, ${failed} con problema` : online ? ', enviando…' : '.'}`}
+        </span>
+      </Link>
+    </div>
   )
 }

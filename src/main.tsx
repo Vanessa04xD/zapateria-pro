@@ -1,7 +1,9 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient } from '@tanstack/react-query'
+import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client'
+import { createSyncStoragePersister } from '@tanstack/query-sync-storage-persister'
 import { Toaster } from 'sonner'
 import { registerSW } from 'virtual:pwa-register'
 import { SessionProvider } from './lib/session'
@@ -23,19 +25,27 @@ window.addEventListener('unhandledrejection', (e) => { void logError('promise', 
 
 const queryClient = new QueryClient({
   defaultOptions: {
-    queries: { staleTime: 30_000, retry: 1, refetchOnWindowFocus: true },
+    // gcTime largo: el inventario y la tienda quedan guardados en el teléfono para vender sin internet
+    queries: { staleTime: 30_000, retry: 1, refetchOnWindowFocus: true, gcTime: 1000 * 60 * 60 * 24 * 7 },
   },
 })
 
+const persister = createSyncStoragePersister({ storage: window.localStorage, key: 'horma.cache' })
+// Solo se guarda lo necesario para vender sin internet
+const PERSIST = new Set(['memberships', 'inventory'])
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <QueryClientProvider client={queryClient}>
+    <PersistQueryClientProvider client={queryClient} persistOptions={{
+      persister, maxAge: 1000 * 60 * 60 * 24 * 7, buster: 'v1',
+      dehydrateOptions: { shouldDehydrateQuery: (q) => q.state.status === 'success' && PERSIST.has(String(q.queryKey[0])) },
+    }}>
       <BrowserRouter>
         <SessionProvider>
           <App />
           <Toaster position="top-center" richColors closeButton toastOptions={{ style: { fontFamily: 'inherit' } }} />
         </SessionProvider>
       </BrowserRouter>
-    </QueryClientProvider>
+    </PersistQueryClientProvider>
   </StrictMode>,
 )
