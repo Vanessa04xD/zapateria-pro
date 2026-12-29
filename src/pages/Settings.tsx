@@ -11,6 +11,7 @@ import { errorMessage } from '../lib/supabase'
 import { PageHeader } from '../components/AppShell'
 import { Button, Field, Input } from '../components/ui'
 import { TeamSection } from '../components/TeamSection'
+import { ExportSection } from '../components/ExportSection'
 
 export default function Settings() {
   const store = useStore()
@@ -100,6 +101,7 @@ export default function Settings() {
         )}
 
         {isOwner && <TeamSection storeId={store.id} storeName={store.name} />}
+        {isOwner && <ExportSection storeId={store.id} storeName={store.name} />}
 
         {/* Estudio de fotos */}
         <section className="card p-5">

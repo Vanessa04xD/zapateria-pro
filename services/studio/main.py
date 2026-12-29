@@ -3,6 +3,7 @@ API del estudio de fotos de Horma (Cloud Run).
 
 - POST /photos/{photo_id}   procesa una foto (lo llama Supabase al subir una foto)
 - POST /photos/{photo_id}/ai  genera una versión de catálogo con IA (a pedido; automático solo si AI_AUTO=1)
+- POST /backup               respaldo semanal de cada tienda al bucket privado "backups"
 - POST /pending              procesa fotos pendientes (lo llama un cron de Supabase cada 5 min)
 - GET  /health
 
@@ -23,6 +24,7 @@ import httpx
 from fastapi import FastAPI, Header, HTTPException
 
 import ai
+import backup
 import studio
 
 log = logging.getLogger("studio")
@@ -185,6 +187,14 @@ def process_ai(photo_id: str, authorization: str | None = Header(None)) -> dict:
     check_auth(authorization)
     with sb() as c:
         return run_ai(c, photo_id)
+
+
+@app.post("/backup")
+def run_backup(authorization: str | None = Header(None)) -> dict:
+    """Respaldo semanal de todas las tiendas (lo llama un cron de Supabase)."""
+    check_auth(authorization)
+    with sb() as c:
+        return backup.run(c)
 
 
 @app.get("/health")
