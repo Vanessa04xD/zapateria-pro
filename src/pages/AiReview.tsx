@@ -57,7 +57,7 @@ export default function AiReview() {
                 </span>
                 <ChevronRight className="size-5 text-graphite" />
               </Link>
-              <AiPhotoReview photo={p} storeId={store.id} compact />
+              <AiPhotoReview photo={p} storeId={store.id} compact category={item?.category} color={item?.color_name} />
             </div>
           )
         })}

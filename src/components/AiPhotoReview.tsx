@@ -7,12 +7,13 @@ import { errorMessage, photoUrl } from '../lib/supabase'
 import type { AiVersion, VariantPhoto } from '../lib/types'
 import { Button, Spinner } from './ui'
 import { useIsOwner } from '../lib/session'
+import { prepareMetaAI, shareToMetaAI } from '../lib/metaai'
 
 /**
  * Revisión de la foto de catálogo hecha con IA.
  * La persona pide la generación; luego aprueba, pide otro intento (máx. 3) o sube su propia foto editada.
  */
-export function AiPhotoReview({ photo, storeId, compact }: { photo: VariantPhoto; storeId: string; compact?: boolean }) {
+export function AiPhotoReview({ photo, storeId, compact, category, color }: { photo: VariantPhoto; storeId: string; compact?: boolean; category?: string | null; color?: string | null }) {
   const isOwner = useIsOwner()
   const showVersions = photo.ai_status !== 'none'
   const versions = useAiVersions(photo.id, showVersions)
@@ -37,6 +38,29 @@ export function AiPhotoReview({ photo, storeId, compact }: { photo: VariantPhoto
   const run = (p: Promise<unknown>, ok: string) => p.then(() => toast.success(ok)).catch((e) => toast.error(errorMessage(e)))
   const pickFile = () => fileRef.current?.click()
   const original = photo.original_path ?? photo.storage_path
+
+  const [metaFiles, setMetaFiles] = useState<File[] | null>(null)
+  const [metaBusy, setMetaBusy] = useState(false)
+  const viaMeta = async () => {
+    if (!metaFiles) {
+      setMetaBusy(true)
+      try { setMetaFiles(await prepareMetaAI(photo.variant_id)) } catch (e) { toast.error(errorMessage(e)) } finally { setMetaBusy(false) }
+      return
+    }
+    try {
+      const r = await shareToMetaAI(metaFiles, category, color)
+      toast.success(r === 'shared'
+        ? 'Elige el chat de Meta AI en WhatsApp. Cuando te dé la foto, guárdala y toca "Subir la mía".'
+        : 'Instrucción copiada. Abre Meta AI en WhatsApp, manda las fotos del zapato y pega el texto.', { duration: 9000 })
+    } catch (e) {
+      if ((e as Error)?.name !== 'AbortError') toast.error(errorMessage(e))
+    }
+  }
+  const metaButton = (
+    <Button size="sm" variant="ghost" onClick={viaMeta} loading={metaBusy} className="w-full">
+      {metaFiles ? 'Enviar fotos a Meta AI' : 'Hacer gratis con Meta AI (WhatsApp)'}
+    </Button>
+  )
 
   const fileInput = (
     <input ref={fileRef} type="file" accept="image/*" className="sr-only"
@@ -103,6 +127,7 @@ export function AiPhotoReview({ photo, storeId, compact }: { photo: VariantPhoto
             </Button>
             <Button size="sm" variant="secondary" loading={actions.uploadManual.isPending} onClick={pickFile}><ImageUp className="size-4" /> Subir foto editada</Button>
           </div>
+          <div className="mt-2">{metaButton}</div>
         </>
       )}
 
@@ -144,6 +169,7 @@ export function AiPhotoReview({ photo, storeId, compact }: { photo: VariantPhoto
               </Button>
             </div>
             {retriesLeft === 0 && <p className="text-sm text-graphite">Ya se usaron los intentos. Elige una de las versiones o sube tu propia foto editada.</p>}
+            {metaButton}
           </div>
         </>
       )}

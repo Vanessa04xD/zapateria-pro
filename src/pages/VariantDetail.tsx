@@ -77,7 +77,7 @@ export default function VariantDetail() {
 
         {/* Info */}
         <div className="pt-4 md:pt-0 space-y-3">
-          {photos[0] && photos[0].studio_status === 'done' && <AiPhotoReview photo={photos[0]} storeId={store.id} />}
+          {photos[0] && photos[0].studio_status === 'done' && <AiPhotoReview photo={photos[0]} storeId={store.id} category={product.category} color={variant.color_name} />}
           <section className="card p-5">
             <div className="flex flex-wrap gap-1.5 mb-3">
               <Pill tone="ink">{codeLabel(product.code)}</Pill>
