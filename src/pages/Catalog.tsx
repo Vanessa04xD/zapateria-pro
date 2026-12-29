@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { useParams, useSearchParams } from 'react-router-dom'
 import clsx from 'clsx'
-import { MapPin, MessageCircle, X } from 'lucide-react'
+import { MapPin, MessageCircle, Share2, X } from 'lucide-react'
 import { usePublicCatalog } from '../lib/queries'
 import { money, sortSizes } from '../lib/format'
 import { photoUrl } from '../lib/supabase'
@@ -10,13 +10,22 @@ import { ColorDot, EmptyState, PageLoader } from '../components/ui'
 
 /** Catálogo público: lo que hay en existencia, agrupado por modelo, con pedido por WhatsApp. */
 export default function Catalog() {
-  const { slug } = useParams()
+  const { slug, variantId } = useParams()
+  const [params] = useSearchParams()
   const { data, isLoading } = usePublicCatalog(slug)
   const [size, setSize] = useState<string | null>(null)
   const [cat, setCat] = useState<string | null>(null)
   const [open, setOpen] = useState<CatalogItem | null>(null)
 
   useEffect(() => { if (data?.store) document.title = `${data.store.name} · Catálogo` }, [data])
+
+  // Enlace compartido de un producto (/c/tienda/p/ID o ?p=ID): se abre directo
+  const shared = variantId ?? params.get('p')
+  useEffect(() => {
+    if (!data || !shared) return
+    const found = data.items.find((i) => i.variant_id === shared)
+    if (found) setOpen(found)
+  }, [data, shared])
 
   const { sizes, cats, isNew } = useMemo(() => {
     const s = new Set<string>(), c = new Set<string>()
@@ -90,20 +99,22 @@ export default function Catalog() {
 
       <footer className="text-center text-xs text-steel py-8">Catálogo actualizado con el inventario de la tienda</footer>
 
-      {open && <ProductModal item={open} siblings={data.items.filter((x) => x.product_id === open.product_id)} onPick={setOpen} onClose={() => setOpen(null)} whatsapp={wa} currency={data.store.currency} storeName={data.store.name} presetSize={size} />}
+      {open && <ProductModal item={open} siblings={data.items.filter((x) => x.product_id === open.product_id)} onPick={setOpen} onClose={() => setOpen(null)} whatsapp={wa} currency={data.store.currency} storeName={data.store.name} presetSize={size} slug={data.store.slug} />}
     </div>
   )
 }
 
-function ProductModal({ item, siblings, onPick, onClose, whatsapp, currency, storeName, presetSize }: {
+function ProductModal({ item, siblings, onPick, onClose, whatsapp, currency, storeName, presetSize, slug }: {
   item: CatalogItem; siblings: CatalogItem[]; onPick: (i: CatalogItem) => void; onClose: () => void
-  whatsapp: string | null; currency: string; storeName: string; presetSize: string | null
+  whatsapp: string | null; currency: string; storeName: string; presetSize: string | null; slug: string
 }) {
   const [size, setSize] = useState<string | null>(presetSize && item.sizes.includes(presetSize) ? presetSize : null)
   useEffect(() => { const h = (e: KeyboardEvent) => e.key === 'Escape' && onClose(); addEventListener('keydown', h); return () => removeEventListener('keydown', h) }, [onClose])
   useEffect(() => { setSize(presetSize && item.sizes.includes(presetSize) ? presetSize : null) }, [item, presetSize])
 
-  const msg = `Hola ${storeName}, me interesa: ${item.name} color ${item.color_name}${size ? `, talla ${size}` : ''}${item.price != null ? ` (${money(item.price, currency)})` : ''}. ¿Está disponible?`
+  // El enlace va al final, solo, para que WhatsApp muestre la tarjeta con la foto
+  const link = `${location.origin}/c/${slug}/p/${item.variant_id}`
+  const msg = `Hola ${storeName}, me interesa: ${item.name} color ${item.color_name}${size ? `, talla ${size}` : ''}${item.price != null ? ` (${money(item.price, currency)})` : ''}. ¿Está disponible?\n\n${link}`
   const href = whatsapp ? `https://wa.me/${whatsapp}?text=${encodeURIComponent(msg)}` : null
 
   return (
@@ -153,6 +164,16 @@ function ProductModal({ item, siblings, onPick, onClose, whatsapp, currency, sto
           ) : (
             <p className="mt-6 text-sm text-graphite">Visítanos en tienda para comprarlo.</p>
           )}
+          <button
+            onClick={() => {
+              const data = { title: `${item.name} · ${item.color_name}`, url: link }
+              if (navigator.share) navigator.share(data).catch(() => {})
+              else navigator.clipboard.writeText(link).then(() => alert('Enlace copiado'))
+            }}
+            className="mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-mist font-semibold hover:bg-rule"
+          >
+            <Share2 className="size-5" /> Compartir este zapato
+          </button>
         </div>
       </div>
     </div>

@@ -36,6 +36,7 @@ export default function App() {
     <Suspense fallback={<PageLoader />}>
       <Routes>
         <Route path="/c/:slug" element={<Catalog />} />
+        <Route path="/c/:slug/p/:variantId" element={<Catalog />} />
         <Route element={<Protected />}>
           <Route index element={<Navigate to="/inventario" replace />} />
           <Route path="inventario" element={<Inventory />} />
