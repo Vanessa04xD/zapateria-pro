@@ -666,3 +666,68 @@ export function useCloseCash(storeId: string) {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['cash', storeId] }),
   })
 }
+
+// ---------------------------------------------------------------- Equipo
+
+export interface TeamMember { user_id: string; role: 'owner' | 'staff'; display_name: string | null; email: string | null; created_at: string }
+export interface Invite { id: string; code: string; role: 'owner' | 'staff'; expires_at: string; used_at: string | null; created_at: string }
+
+export function useTeam(storeId: string) {
+  return useQuery({
+    queryKey: ['team', storeId],
+    queryFn: async () => {
+      const { data, error } = await supabase.from('store_members').select('user_id, role, display_name, email, created_at').eq('store_id', storeId).order('created_at')
+      if (error) throw error
+      return (data ?? []) as TeamMember[]
+    },
+  })
+}
+
+export function useInvites(storeId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ['invites', storeId],
+    enabled,
+    queryFn: async () => {
+      const { data, error } = await supabase.from('store_invites').select('*').eq('store_id', storeId)
+        .is('used_at', null).gt('expires_at', new Date().toISOString()).order('created_at', { ascending: false })
+      if (error) throw error
+      return (data ?? []) as Invite[]
+    },
+  })
+}
+
+export function useTeamActions(storeId: string) {
+  const qc = useQueryClient()
+  const refresh = () => { qc.invalidateQueries({ queryKey: ['team', storeId] }); qc.invalidateQueries({ queryKey: ['invites', storeId] }) }
+  return {
+    invite: useMutation({
+      mutationFn: async (role: 'owner' | 'staff') => {
+        const { data, error } = await supabase.rpc('create_invite', { p_store: storeId, p_role: role })
+        if (error) throw error
+        return data as Invite
+      },
+      onSuccess: refresh,
+    }),
+    remove: useMutation({
+      mutationFn: async (userId: string) => {
+        const { error } = await supabase.from('store_members').delete().eq('store_id', storeId).eq('user_id', userId)
+        if (error) throw error
+      },
+      onSuccess: refresh,
+    }),
+    setRole: useMutation({
+      mutationFn: async ({ userId, role }: { userId: string; role: 'owner' | 'staff' }) => {
+        const { error } = await supabase.from('store_members').update({ role }).eq('store_id', storeId).eq('user_id', userId)
+        if (error) throw error
+      },
+      onSuccess: refresh,
+    }),
+  }
+}
+
+/** Unirse a una tienda con el código que dio la dueña. */
+export async function acceptInvite(code: string, name: string) {
+  const { data, error } = await supabase.rpc('accept_invite', { p_code: code, p_name: name || null })
+  if (error) throw error
+  return data as string
+}

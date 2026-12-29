@@ -6,12 +6,14 @@ import { AI_MAX_ATTEMPTS, useAiActions, useAiVersions } from '../lib/queries'
 import { errorMessage, photoUrl } from '../lib/supabase'
 import type { AiVersion, VariantPhoto } from '../lib/types'
 import { Button, Spinner } from './ui'
+import { useIsOwner } from '../lib/session'
 
 /**
  * Revisión de la foto de catálogo hecha con IA.
  * La persona pide la generación; luego aprueba, pide otro intento (máx. 3) o sube su propia foto editada.
  */
 export function AiPhotoReview({ photo, storeId, compact }: { photo: VariantPhoto; storeId: string; compact?: boolean }) {
+  const isOwner = useIsOwner()
   const showVersions = photo.ai_status !== 'none'
   const versions = useAiVersions(photo.id, showVersions)
   const actions = useAiActions(photo.id, photo.variant_id)
@@ -44,6 +46,16 @@ export function AiPhotoReview({ photo, storeId, compact }: { photo: VariantPhoto
         if (f) run(actions.uploadManual.mutateAsync({ storeId, file: f }), 'Listo: tu foto quedó como foto de catálogo')
       }} />
   )
+
+  // Los empleados no generan ni aprueban (cuesta dinero): solo ven el estado
+  if (!isOwner) {
+    if (photo.ai_status === 'approved' || photo.ai_status === 'manual') return null
+    return (
+      <p className={clsx('flex items-center gap-2 text-sm text-graphite', compact ? '' : 'card p-4')}>
+        <Sparkles className="size-4 text-cobalt shrink-0" /> La dueña genera y aprueba las fotos de catálogo con IA.
+      </p>
+    )
+  }
 
   // Ya aprobada
   if (photo.ai_status === 'approved' || photo.ai_status === 'manual') {

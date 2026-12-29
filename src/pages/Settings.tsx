@@ -10,6 +10,7 @@ import { useModelStatus, warmUpModel, EMBED_MODEL } from '../lib/embeddings'
 import { errorMessage } from '../lib/supabase'
 import { PageHeader } from '../components/AppShell'
 import { Button, Field, Input } from '../components/ui'
+import { TeamSection } from '../components/TeamSection'
 
 export default function Settings() {
   const store = useStore()
@@ -98,6 +99,8 @@ export default function Settings() {
           </section>
         )}
 
+        {isOwner && <TeamSection storeId={store.id} storeName={store.name} />}
+
         {/* Estudio de fotos */}
         <section className="card p-5">
           <h2 className="font-bold text-lg">Estudio de fotos</h2>
@@ -144,7 +147,7 @@ export default function Settings() {
               {memberships.map((m) => (
                 <li key={m.store.id}>
                   <button onClick={() => setCurrentStore(m.store.id)} className={`w-full text-left rounded-md px-3 py-2 ${m.store.id === store.id ? 'bg-ink text-white' : 'hover:bg-ink/5'}`}>
-                    {m.store.name} <span className="opacity-60 text-sm">· {m.role === 'owner' ? 'Dueño' : 'Empleado'}</span>
+                    {m.store.name} <span className="opacity-60 text-sm">· {m.role === 'owner' ? 'Dueña' : 'Empleado'}</span>
                   </button>
                 </li>
               ))}

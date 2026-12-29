@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import clsx from 'clsx'
 import { Repeat, Undo2, Wallet } from 'lucide-react'
-import { useStore } from '../lib/session'
+import { useIsOwner, useStore } from '../lib/session'
 import { useCart } from '../lib/cart'
 import { type SaleWithItems, useRefund, useSales, useVoidSale } from '../lib/queries'
 import { PAYMENT_LABEL, displayName, money, relativeDay } from '../lib/format'
@@ -28,6 +28,7 @@ export default function Sales() {
   const [from, to] = useMemo(() => rangeBounds(range), [range])
   const { data = [], isLoading } = useSales(store.id, from, to)
   const voidSale = useVoidSale(store.id)
+  const isOwner = useIsOwner()
   const [open, setOpen] = useState<string | null>(null)
   const [returning, setReturning] = useState<SaleWithItems | null>(null)
 
@@ -136,7 +137,7 @@ export default function Sales() {
                             {returnable(s).length > 0 && (
                               <Button size="sm" onClick={() => setReturning(s)}><Undo2 className="size-4" /> Devolver o cambiar</Button>
                             )}
-                            {s.returns.length === 0 && (
+                            {isOwner && s.returns.length === 0 && (
                               <Button variant="danger" size="sm" loading={voidSale.isPending} onClick={() => onVoid(s.id, s.number)}>Anular venta</Button>
                             )}
                           </div>

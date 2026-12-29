@@ -69,6 +69,11 @@ export function useSession() {
   return ctx
 }
 
+/** true si la persona es dueña de la tienda activa (los empleados tienen permisos limitados). */
+export function useIsOwner() {
+  return useSession().current?.role === 'owner'
+}
+
 /** La tienda activa. Solo usar dentro de rutas protegidas. */
 export function useStore() {
   const { current } = useSession()

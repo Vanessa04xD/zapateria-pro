@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 import { useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { ArrowLeft, Camera, PackagePlus, Pencil, Plus, RotateCw, Scale, ShoppingBag, Sparkles, Trash2 } from 'lucide-react'
-import { useStore } from '../lib/session'
+import { useIsOwner, useStore } from '../lib/session'
 import { useCart } from '../lib/cart'
 import {
   retryStudio, useAddPhotos, useAddVariant, useDeletePhoto, useStockMovement, useUpdateProduct, useUpdateVariant, useVariant,
@@ -24,6 +24,7 @@ type Panel = null | 'entry' | 'adjust' | 'photos' | 'edit' | 'color'
 export default function VariantDetail() {
   const { variantId } = useParams()
   const store = useStore()
+  const isOwner = useIsOwner()
   const nav = useNavigate()
   const cart = useCart()
   const { data, isLoading, error } = useVariant(variantId)
@@ -130,9 +131,9 @@ export default function VariantDetail() {
 
           {siblings.length > 1 && <ColorSizeMatrix siblings={siblings} matrix={matrix} current={variant.id} />}
 
-          <div className="grid grid-cols-4 gap-2">
+          <div className={clsx('grid gap-2', isOwner ? 'grid-cols-4' : 'grid-cols-3')}>
             <Action icon={PackagePlus} label="Entrada" onClick={() => setPanel('entry')} />
-            <Action icon={Scale} label="Ajustar" onClick={() => setPanel('adjust')} />
+            {isOwner && <Action icon={Scale} label="Ajustar" onClick={() => setPanel('adjust')} />}
             <Action icon={Camera} label="Fotos" onClick={() => setPanel('photos')} />
             <Action icon={Pencil} label="Editar" onClick={() => setPanel('edit')} />
           </div>
@@ -161,7 +162,7 @@ export default function VariantDetail() {
       <EntrySheet open={panel === 'entry'} onClose={() => setPanel(null)} storeId={store.id} variantId={variant.id} stock={stock} />
       <AdjustSheet open={panel === 'adjust'} onClose={() => setPanel(null)} storeId={store.id} variantId={variant.id} stock={stock} />
       <PhotosSheet open={panel === 'photos'} onClose={() => setPanel(null)} storeId={store.id} variantId={variant.id} photos={photos} />
-      <EditSheet open={panel === 'edit'} onClose={() => setPanel(null)} storeId={store.id} product={product} variant={variant} />
+      <EditSheet open={panel === 'edit'} onClose={() => setPanel(null)} storeId={store.id} product={product} variant={variant} isOwner={isOwner} />
       <AddColorSheet open={panel === 'color'} onClose={() => setPanel(null)} storeId={store.id} productId={product.id} sizes={Object.keys(stock)} gender={product.gender} />
     </div>
   )
@@ -306,7 +307,8 @@ function PhotosSheet({ open, onClose, storeId, variantId, photos }: { open: bool
 
 // ---------------------------------------------------------------- Editar
 
-function EditSheet({ open, onClose, storeId, product, variant }: {
+function EditSheet({ open, onClose, storeId, product, variant, isOwner }: {
+  isOwner: boolean
   open: boolean; onClose: () => void; storeId: string
   product: { id: string; code: number; name: string | null; brand: string | null; category: string | null; gender: string | null; price: number | null; cost: number | null; description: string | null; active: boolean }
   variant: { id: string; color_name: string; price: number | null; active: boolean }
@@ -353,19 +355,21 @@ function EditSheet({ open, onClose, storeId, product, variant }: {
         </Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Marca"><Input value={f.brand} onChange={set('brand')} /></Field>
-          <Field label="Precio"><Input type="number" step="0.01" min="0" inputMode="decimal" value={f.price} onChange={set('price')} /></Field>
+          <Field label="Precio" hint={isOwner ? undefined : 'Solo la dueña cambia precios'}><Input type="number" step="0.01" min="0" inputMode="decimal" value={f.price} onChange={set('price')} disabled={!isOwner} /></Field>
           <Field label="Tipo"><Select value={f.category} onChange={set('category')}><option value="">Sin tipo</option>{CATEGORIES.map((c) => <option key={c}>{c}</option>)}</Select></Field>
           <Field label="Para"><Select value={f.gender} onChange={set('gender')}><option value="">Sin definir</option>{GENDERS.map((g) => <option key={g}>{g}</option>)}</Select></Field>
-          <Field label="Costo"><Input type="number" step="0.01" min="0" inputMode="decimal" value={f.cost} onChange={set('cost')} /></Field>
+          {isOwner && <Field label="Costo"><Input type="number" step="0.01" min="0" inputMode="decimal" value={f.cost} onChange={set('cost')} /></Field>}
         </div>
         <Field label="Descripción"><Input value={f.description} onChange={set('description')} /></Field>
         <hr className="border-rule" />
         <Field label="Nombre de este color"><Input value={f.color_name} onChange={set('color_name')} /></Field>
-        <Field label="Precio distinto para este color" hint="Déjalo vacío para usar el precio del modelo."><Input type="number" step="0.01" min="0" inputMode="decimal" value={f.variantPrice} onChange={set('variantPrice')} /></Field>
+        {isOwner && <Field label="Precio distinto para este color" hint="Déjalo vacío para usar el precio del modelo."><Input type="number" step="0.01" min="0" inputMode="decimal" value={f.variantPrice} onChange={set('variantPrice')} /></Field>}
         <hr className="border-rule" />
         <div className="space-y-2">
+          {isOwner && <>
           <Button variant="secondary" className="w-full" onClick={() => toggle('variant', !variant.active)}>{variant.active ? `Ocultar color ${variant.color_name}` : `Mostrar color ${variant.color_name}`}</Button>
           <Button variant="danger" className="w-full" onClick={() => toggle('product', !product.active)}>{product.active ? 'Ocultar todo el modelo' : 'Mostrar todo el modelo'}</Button>
+          </>}
           <p className="text-xs text-graphite">Ocultar no borra el historial de ventas ni movimientos.</p>
         </div>
       </div>
