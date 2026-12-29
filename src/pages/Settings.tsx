@@ -87,6 +87,13 @@ export default function Settings() {
                 onChange={(e) => update.mutate({ id: store.id, patch: { catalog_enabled: e.target.checked } }, { onError: (err) => toast.error(errorMessage(err)) })} />
             </label>
           )}
+          {isOwner && (
+            <label className="flex items-center justify-between gap-3 mt-3">
+              <span className="text-sm">Mostrar precios en el catálogo<span className="block text-graphite">Si está apagado, las clientas preguntan el precio por WhatsApp.</span></span>
+              <input type="checkbox" className="size-5 accent-ink shrink-0" checked={!!store.catalog_show_prices}
+                onChange={(e) => update.mutate({ id: store.id, patch: { catalog_show_prices: e.target.checked } }, { onError: (err) => toast.error(errorMessage(err)) })} />
+            </label>
+          )}
         </section>
 
         {/* Datos de la tienda */}

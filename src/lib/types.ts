@@ -10,6 +10,7 @@ export interface Store {
   address: string | null
   currency: string
   catalog_enabled: boolean
+  catalog_show_prices: boolean
   created_at: string
 }
 
@@ -195,7 +196,17 @@ export interface CatalogItem {
   low_stock: boolean
 }
 
+/** Marca de la tienda para su catálogo (colores y logo). Todo opcional: hay valores por defecto. */
+export interface CatalogBrand {
+  ink?: string; accent?: string; soft?: string; bg?: string; sand?: string
+  logo_mask?: string; emblem_mask?: string; tagline?: string
+}
+
 export interface Catalog {
-  store: { name: string; slug: string; whatsapp: string | null; address: string | null; currency: string }
+  store: {
+    name: string; slug: string; whatsapp: string | null; address: string | null; currency: string
+    show_prices: boolean
+    brand: CatalogBrand
+  }
   items: CatalogItem[]
 }
