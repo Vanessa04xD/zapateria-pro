@@ -102,6 +102,57 @@ export interface Sale {
   note: string | null
   created_at: string
   voided_at: string | null
+  credit_applied: number
+}
+
+export interface SaleReturn {
+  id: string
+  sale_id: string
+  number: number
+  kind: 'refund' | 'exchange'
+  returned_total: number
+  refund_total: number
+  refund_method: PaymentMethod | null
+  exchange_sale_id: string | null
+  note: string | null
+  created_at: string
+  items: { id: string; sale_item_id: string; qty: number; amount: number }[]
+}
+
+/** Cambio en curso: lo que la clienta devuelve queda como saldo para la venta nueva. */
+export interface PendingExchange {
+  sale_id: string
+  sale_number: number
+  items: { sale_item_id: string; qty: number; label: string; amount: number }[]
+  credit: number
+}
+
+export interface CashSummary {
+  from: string
+  to: string
+  sales_count: number
+  sales_total: number
+  credit_used: number
+  voided_count: number
+  pairs: number
+  returns_count: number
+  returned_pairs: number
+  received: Partial<Record<PaymentMethod, number>>
+  refunded: Partial<Record<PaymentMethod, number>>
+  cash_net: number
+}
+
+export interface CashClosing {
+  id: string
+  period_start: string
+  period_end: string
+  opening_cash: number
+  expected_cash: number
+  counted_cash: number
+  difference: number
+  summary: CashSummary
+  note: string | null
+  created_at: string
 }
 
 export interface SaleItemRow {

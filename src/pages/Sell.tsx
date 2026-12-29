@@ -2,10 +2,10 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
 import clsx from 'clsx'
-import { Camera, Check, Search, Trash2 } from 'lucide-react'
+import { Camera, Check, Repeat, Search, Trash2, X } from 'lucide-react'
 import { useStore } from '../lib/session'
 import { useCart } from '../lib/cart'
-import { useInventory, useRegisterSale } from '../lib/queries'
+import { useExchange, useInventory, useRegisterSale } from '../lib/queries'
 import { PAYMENT_LABEL, money } from '../lib/format'
 import { errorMessage } from '../lib/supabase'
 import type { InventoryItem, PaymentMethod, Sale } from '../lib/types'
@@ -17,18 +17,31 @@ export default function Sell() {
   const store = useStore()
   const cart = useCart()
   const sale = useRegisterSale(store.id)
+  const exchangeSale = useExchange(store.id)
+  const ex = cart.exchange
   const [payment, setPayment] = useState<PaymentMethod>('cash')
+  const [refundMethod, setRefundMethod] = useState<PaymentMethod>('cash')
   const [customer, setCustomer] = useState('')
   const [received, setReceived] = useState('')
-  const [done, setDone] = useState<(Sale & { lines: typeof cart.lines }) | null>(null)
+  const [done, setDone] = useState<(Sale & { lines: typeof cart.lines; credit?: number; refund?: number; refundMethod?: PaymentMethod }) | null>(null)
 
-  const change = payment === 'cash' && received ? parseFloat(received) - cart.total : null
+  // En un cambio, el saldo a favor se descuenta; si sobra, se le devuelve a la clienta
+  const credit = ex?.credit ?? 0
+  const due = Math.max(cart.total - credit, 0)
+  const refundDue = ex ? Math.max(credit - cart.total, 0) : 0
+  const change = payment === 'cash' && received ? parseFloat(received) - due : null
   const missingPrice = cart.lines.some((l) => l.needs_price && !(l.unit_price > 0))
 
-  const confirm = async () => {
+  const charge = async () => {
     try {
-      const s = await sale.mutateAsync({ lines: cart.lines, payment, customer })
-      setDone({ ...s, lines: cart.lines })
+      if (ex) {
+        const { sale: s, ret } = await exchangeSale.mutateAsync({ exchange: ex, lines: cart.lines, payment, refundMethod })
+        setDone({ ...s, lines: cart.lines, credit: s.credit_applied, refund: ret.refund_total, refundMethod })
+        cart.setExchange(null)
+      } else {
+        const s = await sale.mutateAsync({ lines: cart.lines, payment, customer })
+        setDone({ ...s, lines: cart.lines })
+      }
       cart.clear()
       setCustomer('')
       setReceived('')
@@ -37,12 +50,37 @@ export default function Sell() {
     }
   }
 
+  const cancelExchange = () => {
+    if (!window.confirm('¿Cancelar el cambio? La venta original queda igual.')) return
+    cart.setExchange(null)
+    cart.clear()
+  }
+
   if (done) return <Receipt sale={done} currency={store.currency} onNew={() => setDone(null)} />
+
+  const chargeLabel = !ex ? `Cobrar ${money(cart.total, store.currency)}`
+    : due > 0 ? `Hacer cambio y cobrar ${money(due, store.currency)}`
+    : refundDue > 0 ? `Hacer cambio y devolver ${money(refundDue, store.currency)}`
+    : "Hacer cambio"
 
   return (
     <div className="max-w-2xl mx-auto">
       <PageHeader title="Vender" subtitle={cart.count ? `${cart.count} ${cart.count === 1 ? 'par' : 'pares'}` : undefined} />
       <div className="px-4 md:px-8 space-y-5">
+        {ex && (
+          <section className="rounded-[24px] bg-lavender p-4">
+            <div className="flex items-start gap-3">
+              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-plate text-cobalt"><Repeat className="size-5" /></span>
+              <div className="flex-1 min-w-0">
+                <p className="font-bold">Cambio de la venta #{ex.sale_number}</p>
+                <p className="text-sm text-ink/70">Devuelve: {ex.items.map((i) => `${i.qty} × ${i.label}`).join(', ')}</p>
+                <p className="mt-1 font-semibold">Saldo a favor: {money(credit, store.currency)}</p>
+              </div>
+              <button onClick={cancelExchange} className="rounded-full bg-plate p-2" aria-label="Cancelar cambio"><X className="size-4" /></button>
+            </div>
+            <p className="text-sm text-ink/70 mt-2">Agrega lo que se lleva. La venta original y lo devuelto se registran al confirmar.</p>
+          </section>
+        )}
         <QuickAdd />
 
         {cart.lines.length === 0 ? (
@@ -82,8 +120,8 @@ export default function Sell() {
               ))}
             </ul>
 
-            <fieldset>
-              <legend className="font-semibold mb-2">Pago</legend>
+            {(!ex || due > 0) && <fieldset>
+              <legend className="font-semibold mb-2">{ex ? 'Cómo paga la diferencia' : 'Pago'}</legend>
               <div className="grid grid-cols-4 gap-2">
                 {(Object.keys(PAYMENT_LABEL) as PaymentMethod[]).map((p) => (
                   <button key={p} type="button" aria-pressed={payment === p} onClick={() => setPayment(p)}
@@ -92,26 +130,46 @@ export default function Sell() {
                   </button>
                 ))}
               </div>
-            </fieldset>
+            </fieldset>}
 
-            <div className="grid grid-cols-2 gap-3">
+            {ex && refundDue > 0 && (
+              <fieldset>
+                <legend className="font-semibold mb-2">Cómo le devuelves {money(refundDue, store.currency)}</legend>
+                <div className="grid grid-cols-4 gap-2">
+                  {(Object.keys(PAYMENT_LABEL) as PaymentMethod[]).map((p) => (
+                    <button key={p} type="button" aria-pressed={refundMethod === p} onClick={() => setRefundMethod(p)}
+                      className={clsx('h-11 rounded-full text-sm font-semibold', refundMethod === p ? 'bg-ink text-white' : 'bg-plate shadow-soft text-ink/70')}>
+                      {PAYMENT_LABEL[p]}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+            )}
+
+            {(!ex || due > 0) && <div className="grid grid-cols-2 gap-3">
               {payment === 'cash' && (
                 <Field label="Recibido" hint={change !== null && !Number.isNaN(change) ? (change >= 0 ? `Vuelto: ${money(change, store.currency)}` : `Faltan ${money(-change, store.currency)}`) : undefined}>
                   <Input type="number" inputMode="decimal" step="0.01" min="0" value={received} onChange={(e) => setReceived(e.target.value)} placeholder="0.00" />
                 </Field>
               )}
-              <Field label="Cliente" className={payment === 'cash' ? '' : 'col-span-2'}>
+              {!ex && <Field label="Cliente" className={payment === 'cash' ? '' : 'col-span-2'}>
                 <Input value={customer} onChange={(e) => setCustomer(e.target.value)} placeholder="Opcional" />
-              </Field>
-            </div>
+              </Field>}
+            </div>}
 
             <div className="sticky bottom-24 md:bottom-4 card p-4">
+              {ex && (
+                <dl className="text-sm space-y-0.5 mb-2">
+                  <div className="flex justify-between"><dt className="text-graphite">Lo que se lleva</dt><dd className="tabular-nums">{money(cart.total, store.currency)}</dd></div>
+                  <div className="flex justify-between"><dt className="text-graphite">Saldo a favor</dt><dd className="tabular-nums">−{money(Math.min(credit, cart.total), store.currency)}</dd></div>
+                </dl>
+              )}
               <div className="flex items-baseline justify-between mb-2">
-                <span className="text-graphite">Total</span>
-                <span className="display text-4xl tabular-nums">{money(cart.total, store.currency)}</span>
+                <span className="text-graphite">{ex ? (refundDue > 0 ? 'Le devuelves' : 'Paga') : 'Total'}</span>
+                <span className="display text-4xl tabular-nums">{money(ex ? (refundDue > 0 ? refundDue : due) : cart.total, store.currency)}</span>
               </div>
               {missingPrice && <p className="text-sm text-signal font-semibold mb-2">Hay zapatos sin precio: escríbelo en el recuadro rojo.</p>}
-              <Button size="lg" className="w-full" loading={sale.isPending} disabled={missingPrice} onClick={confirm}>Cobrar {money(cart.total, store.currency)}</Button>
+              <Button size="lg" className="w-full" loading={sale.isPending || exchangeSale.isPending} disabled={missingPrice} onClick={charge}>{chargeLabel}</Button>
             </div>
           </>
         )}
@@ -171,12 +229,17 @@ function QuickAdd() {
   )
 }
 
-function Receipt({ sale, currency, onNew }: { sale: Sale & { lines: { name: string; color_name: string; size: string; qty: number; unit_price: number }[] }; currency: string; onNew: () => void }) {
+function Receipt({ sale, currency, onNew }: { sale: Sale & { lines: { name: string; color_name: string; size: string; qty: number; unit_price: number }[]; credit?: number; refund?: number; refundMethod?: PaymentMethod }; currency: string; onNew: () => void }) {
   const store = useStore()
+  const credit = Number(sale.credit ?? 0), refund = Number(sale.refund ?? 0)
+  const paid = Number(sale.total) - credit
   const text = [
-    `*${store.name}* — Venta #${sale.number}`,
+    `*${store.name}* — ${credit ? 'Cambio' : 'Venta'} #${sale.number}`,
     ...sale.lines.map((l) => `${l.qty} × ${l.name} (${l.color_name}, talla ${l.size}) — ${money(l.qty * l.unit_price, currency)}`),
-    `Total: ${money(sale.total, currency)} · ${PAYMENT_LABEL[sale.payment_method]}`,
+    `Total: ${money(sale.total, currency)}`,
+    ...(credit ? [`Saldo del cambio: −${money(credit, currency)}`] : []),
+    ...(paid > 0 ? [`Pagado: ${money(paid, currency)} · ${PAYMENT_LABEL[sale.payment_method]}`] : []),
+    ...(refund > 0 ? [`Devuelto: ${money(refund, currency)} · ${PAYMENT_LABEL[sale.refundMethod ?? 'cash']}`] : []),
     '¡Gracias por tu compra!',
   ].join('\n')
 
@@ -185,7 +248,7 @@ function Receipt({ sale, currency, onNew }: { sale: Sale & { lines: { name: stri
       <div className="rounded-lg card overflow-hidden">
         <div className="bg-ink text-white p-6 text-center">
           <span className="mx-auto grid size-14 place-items-center rounded-full bg-lime text-ink"><Check className="size-7" /></span>
-          <h1 className="text-2xl font-bold mt-3">Venta #{sale.number}</h1>
+          <h1 className="text-2xl font-bold mt-3">{credit ? 'Cambio listo' : `Venta #${sale.number}`}</h1>
           <p className="text-white/70">{PAYMENT_LABEL[sale.payment_method]}{sale.customer_name ? ` · ${sale.customer_name}` : ''}</p>
         </div>
         <ul className="divide-y divide-rule px-5">
@@ -200,6 +263,13 @@ function Receipt({ sale, currency, onNew }: { sale: Sale & { lines: { name: stri
           <span className="text-graphite">Total</span>
           <span className="display text-3xl tabular-nums">{money(sale.total, currency)}</span>
         </div>
+        {(credit > 0 || refund > 0) && (
+          <dl className="px-5 pb-4 text-sm space-y-1">
+            {credit > 0 && <div className="flex justify-between"><dt className="text-graphite">Saldo del cambio</dt><dd className="tabular-nums">−{money(credit, currency)}</dd></div>}
+            {paid > 0 && <div className="flex justify-between font-semibold"><dt>Pagó ({PAYMENT_LABEL[sale.payment_method]})</dt><dd className="tabular-nums">{money(paid, currency)}</dd></div>}
+            {refund > 0 && <div className="flex justify-between font-semibold text-signal"><dt>Devolver ({PAYMENT_LABEL[sale.refundMethod ?? 'cash']})</dt><dd className="tabular-nums">{money(refund, currency)}</dd></div>}
+          </dl>
+        )}
       </div>
       <div className="grid gap-2 mt-4">
         <Button size="lg" onClick={onNew}>Nueva venta</Button>

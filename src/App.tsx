@@ -18,6 +18,7 @@ const Catalog = lazy(() => import('./pages/Catalog'))
 const QuickLoad = lazy(() => import('./pages/QuickLoad'))
 const Pending = lazy(() => import('./pages/Pending'))
 const AiReview = lazy(() => import('./pages/AiReview'))
+const Cash = lazy(() => import('./pages/Cash'))
 
 function Protected() {
   const { session, loading, current } = useSession()
@@ -48,6 +49,7 @@ export default function App() {
           <Route path="buscar" element={<PhotoSearch />} />
           <Route path="vender" element={<Sell />} />
           <Route path="ventas" element={<Sales />} />
+          <Route path="ventas/caja" element={<Cash />} />
           <Route path="ajustes" element={<Settings />} />
           <Route path="*" element={<Navigate to="/inventario" replace />} />
         </Route>

@@ -4,6 +4,7 @@ import { embedImage, toPgVector, EMBED_MODEL } from './embeddings'
 import { prepareImage, extFor } from './image'
 import { processPhoto, studioEnabled } from './studio'
 import type {
+  CashClosing, CashSummary, PendingExchange, SaleReturn,
   AiVersion,
   CartLine, Catalog, InventoryItem, Movement, MovementKind, PaymentMethod, Product, Sale, SaleItemRow, Store, VariantPhoto,
 } from './types'
@@ -476,6 +477,7 @@ export function useVoidSale(storeId: string) {
 
 export interface SaleWithItems extends Sale {
   items: (SaleItemRow & { variant: { color_name: string; product: { name: string | null; category: string | null; gender: string | null; brand: string | null; code: number } } })[]
+  returns: SaleReturn[]
 }
 
 export function useSales(storeId: string, fromISO: string, toISO: string) {
@@ -484,7 +486,7 @@ export function useSales(storeId: string, fromISO: string, toISO: string) {
     queryFn: async (): Promise<SaleWithItems[]> => {
       const { data, error } = await supabase
         .from('sales')
-        .select('*, items:sale_items(*, variant:variants(color_name, product:products(name, category, gender, brand, code)))')
+        .select('*, items:sale_items(*, variant:variants(color_name, product:products(name, category, gender, brand, code))), returns:sale_returns!sale_returns_sale_id_fkey(*, items:sale_return_items(id, sale_item_id, qty, amount))')
         .eq('store_id', storeId)
         .gte('created_at', fromISO)
         .lt('created_at', toISO)
@@ -583,4 +585,84 @@ export function useAiActions(photoId: string, variantId: string) {
       onSettled: refresh,
     }),
   }
+}
+
+// ---------------------------------------------------------------- Cambios, devoluciones y caja
+
+function invalidateSales(qc: ReturnType<typeof useQueryClient>, storeId: string) {
+  qc.invalidateQueries({ queryKey: ['inventory', storeId] })
+  qc.invalidateQueries({ queryKey: ['sales', storeId] })
+  qc.invalidateQueries({ queryKey: ['variant'] })
+  qc.invalidateQueries({ queryKey: ['cash', storeId] })
+}
+
+/** Devolución con dinero de vuelta. */
+export function useRefund(storeId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ saleId, items, method, note }: { saleId: string; items: { sale_item_id: string; qty: number }[]; method: PaymentMethod; note?: string }) => {
+      const { data, error } = await supabase.rpc('process_return', { p_sale: saleId, p_items: items, p_mode: 'refund', p_refund_method: method, p_note: note ?? null })
+      if (error) throw error
+      return data as SaleReturn
+    },
+    onSuccess: () => invalidateSales(qc, storeId),
+  })
+}
+
+/** Cambio: devuelve lo de la venta original y cobra lo nuevo usando el saldo a favor. */
+export function useExchange(storeId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ exchange, lines, payment, refundMethod }: { exchange: PendingExchange; lines: CartLine[]; payment: PaymentMethod; refundMethod: PaymentMethod }) => {
+      const { data, error } = await supabase.rpc('process_return', {
+        p_sale: exchange.sale_id,
+        p_items: exchange.items.map((i) => ({ sale_item_id: i.sale_item_id, qty: i.qty })),
+        p_mode: 'exchange',
+        p_refund_method: refundMethod,
+        p_new_items: lines.map((l) => ({ variant_id: l.variant_id, size: l.size, qty: l.qty, unit_price: l.unit_price })),
+        p_payment: payment,
+      })
+      if (error) throw error
+      const ret = data as SaleReturn
+      const { data: sale, error: e2 } = await supabase.from('sales').select('*').eq('id', ret.exchange_sale_id!).single()
+      if (e2) throw e2
+      return { ret, sale: sale as Sale }
+    },
+    onSuccess: () => invalidateSales(qc, storeId),
+  })
+}
+
+export function useCashPreview(storeId: string) {
+  return useQuery({
+    queryKey: ['cash', storeId, 'preview'],
+    refetchInterval: 60_000,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('cash_preview', { p_store: storeId })
+      if (error) throw error
+      return data as CashSummary
+    },
+  })
+}
+
+export function useCashClosings(storeId: string) {
+  return useQuery({
+    queryKey: ['cash', storeId, 'closings'],
+    queryFn: async () => {
+      const { data, error } = await supabase.from('cash_closings').select('*').eq('store_id', storeId).order('period_end', { ascending: false }).limit(30)
+      if (error) throw error
+      return (data ?? []) as CashClosing[]
+    },
+  })
+}
+
+export function useCloseCash(storeId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ opening, counted, note }: { opening: number; counted: number; note?: string }) => {
+      const { data, error } = await supabase.rpc('close_cash', { p_store: storeId, p_opening: opening, p_counted: counted, p_note: note ?? null })
+      if (error) throw error
+      return data as CashClosing
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['cash', storeId] }),
+  })
 }

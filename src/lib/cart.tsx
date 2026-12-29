@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
-import type { CartLine } from './types'
+import type { CartLine, PendingExchange } from './types'
 
 interface CartCtx {
   lines: CartLine[]
@@ -10,6 +10,9 @@ interface CartCtx {
   clear: () => void
   total: number
   count: number
+  /** Cambio en curso (saldo a favor de una venta anterior) */
+  exchange: PendingExchange | null
+  setExchange: (e: PendingExchange | null) => void
 }
 
 const Ctx = createContext<CartCtx | null>(null)
@@ -20,6 +23,13 @@ export function CartProvider({ storeId, children }: { storeId: string; children:
     try { return JSON.parse(localStorage.getItem(key) ?? '[]') } catch { return [] }
   })
   useEffect(() => { localStorage.setItem(key, JSON.stringify(lines)) }, [key, lines])
+  const exKey = `horma.exchange.${storeId}`
+  const [exchange, setExchange] = useState<PendingExchange | null>(() => {
+    try { return JSON.parse(localStorage.getItem(exKey) ?? 'null') } catch { return null }
+  })
+  useEffect(() => {
+    if (exchange) localStorage.setItem(exKey, JSON.stringify(exchange)); else localStorage.removeItem(exKey)
+  }, [exKey, exchange])
 
   const same = (l: CartLine, v: string, s: string) => l.variant_id === v && l.size === s
 
@@ -36,6 +46,8 @@ export function CartProvider({ storeId, children }: { storeId: string; children:
     clear: () => setLines([]),
     total: lines.reduce((t, l) => t + l.qty * l.unit_price, 0),
     count: lines.reduce((t, l) => t + l.qty, 0),
+    exchange,
+    setExchange,
   }
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

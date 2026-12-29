@@ -1,12 +1,16 @@
 import { useMemo, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import clsx from 'clsx'
+import { Repeat, Undo2, Wallet } from 'lucide-react'
 import { useStore } from '../lib/session'
-import { useSales, useVoidSale } from '../lib/queries'
+import { useCart } from '../lib/cart'
+import { type SaleWithItems, useRefund, useSales, useVoidSale } from '../lib/queries'
 import { PAYMENT_LABEL, displayName, money, relativeDay } from '../lib/format'
 import { errorMessage } from '../lib/supabase'
+import type { PaymentMethod } from '../lib/types'
 import { PageHeader } from '../components/AppShell'
-import { Button, EmptyState, PageLoader } from '../components/ui'
+import { Button, EmptyState, PageLoader, Segmented, Sheet, Stepper } from '../components/ui'
 
 type Range = 'today' | 'week' | 'month'
 
@@ -25,6 +29,7 @@ export default function Sales() {
   const { data = [], isLoading } = useSales(store.id, from, to)
   const voidSale = useVoidSale(store.id)
   const [open, setOpen] = useState<string | null>(null)
+  const [returning, setReturning] = useState<SaleWithItems | null>(null)
 
   const stats = useMemo(() => {
     const ok = data.filter((s) => s.status === 'completed')
@@ -32,7 +37,7 @@ export default function Sales() {
     let pairs = 0
     const models = new Map<string, number>()
     ok.forEach((s) => {
-      byPay[s.payment_method] = (byPay[s.payment_method] ?? 0) + Number(s.total)
+      byPay[s.payment_method] = (byPay[s.payment_method] ?? 0) + Number(s.total) - Number(s.credit_applied ?? 0)
       s.items.forEach((i) => {
         pairs += i.qty
         const k = displayName(i.variant.product)
@@ -50,7 +55,11 @@ export default function Sales() {
 
   return (
     <div className="max-w-3xl mx-auto">
-      <PageHeader title="Ventas" />
+      <PageHeader title="Ventas" actions={
+        <Link to="/ventas/caja" className="inline-flex h-11 items-center gap-2 rounded-full bg-plate px-4 font-semibold shadow-soft">
+          <Wallet className="size-5" /> Caja
+        </Link>
+      } />
       <div className="px-4 md:px-8">
         <div className="inline-flex card p-1" role="tablist">
           {(['today', 'week', 'month'] as Range[]).map((r) => (
@@ -111,7 +120,27 @@ export default function Sales() {
                           ))}
                         </ul>
                         {s.customer_name && <p className="text-sm text-graphite mb-3">Cliente: {s.customer_name}</p>}
-                        {s.status === 'completed' && <Button variant="danger" size="sm" loading={voidSale.isPending} onClick={() => onVoid(s.id, s.number)}>Anular venta</Button>}
+                        {Number(s.credit_applied) > 0 && <p className="text-sm text-graphite mb-3">Pagado con saldo de un cambio: {money(s.credit_applied, store.currency)}</p>}
+                        {s.returns.length > 0 && (
+                          <ul className="mb-3 space-y-1 rounded-md bg-mist p-3 text-sm">
+                            {s.returns.map((r) => (
+                              <li key={r.id} className="flex justify-between gap-2">
+                                <span>{r.kind === 'refund' ? 'Devolución' : 'Cambio'} · {r.items.reduce((t, i) => t + i.qty, 0)} par(es) · {relativeDay(r.created_at)}</span>
+                                <span className="tabular-nums">{r.refund_total > 0 ? `−${money(r.refund_total, store.currency)}` : 'Saldo usado'}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                        {s.status === 'completed' && (
+                          <div className="flex flex-wrap gap-2">
+                            {returnable(s).length > 0 && (
+                              <Button size="sm" onClick={() => setReturning(s)}><Undo2 className="size-4" /> Devolver o cambiar</Button>
+                            )}
+                            {s.returns.length === 0 && (
+                              <Button variant="danger" size="sm" loading={voidSale.isPending} onClick={() => onVoid(s.id, s.number)}>Anular venta</Button>
+                            )}
+                          </div>
+                        )}
                       </div>
                     )}
                   </li>
@@ -121,6 +150,116 @@ export default function Sales() {
           </>
         )}
       </div>
+      <ReturnSheet sale={returning} onClose={() => setReturning(null)} />
     </div>
+  )
+}
+
+/** Lo que todavía se puede devolver de una venta (vendido menos lo ya devuelto). */
+function returnable(s: SaleWithItems) {
+  return s.items
+    .map((i) => ({ item: i, left: i.qty - s.returns.flatMap((r) => r.items).filter((ri) => ri.sale_item_id === i.id).reduce((t, ri) => t + ri.qty, 0) }))
+    .filter((x) => x.left > 0)
+}
+
+function ReturnSheet({ sale, onClose }: { sale: SaleWithItems | null; onClose: () => void }) {
+  const store = useStore()
+  const cart = useCart()
+  const navigate = useNavigate()
+  const refund = useRefund(store.id)
+  const [qty, setQty] = useState<Record<string, number>>({})
+  const [mode, setMode] = useState<'exchange' | 'refund'>('exchange')
+  const [method, setMethod] = useState<PaymentMethod>('cash')
+  const [lastSale, setLastSale] = useState<string | null>(null)
+
+  const rows = sale ? returnable(sale) : []
+  if (!sale && lastSale) setLastSale(null)
+  if (sale && sale.id !== lastSale) {
+    // Al abrir, sugiere devolver todo lo que queda (lo más común: cambio de talla del único par)
+    setLastSale(sale.id)
+    setQty(Object.fromEntries(rows.map((r) => [r.item.id, rows.length === 1 ? r.left : 0])))
+    setMode('exchange')
+    setMethod(sale.payment_method)
+  }
+  const picked = rows.filter((r) => (qty[r.item.id] ?? 0) > 0)
+  const amount = picked.reduce((t, r) => t + qty[r.item.id] * r.item.unit_price, 0)
+  const pairs = picked.reduce((t, r) => t + qty[r.item.id], 0)
+
+  const submit = async () => {
+    if (!sale || !picked.length) return
+    const items = picked.map((r) => ({ sale_item_id: r.item.id, qty: qty[r.item.id] }))
+    if (mode === 'exchange') {
+      if (cart.lines.length && !confirm('Hay una venta en curso. ¿Vaciarla para hacer el cambio?')) return
+      cart.clear()
+      cart.setExchange({
+        sale_id: sale.id,
+        sale_number: sale.number,
+        credit: amount,
+        items: picked.map((r) => ({
+          sale_item_id: r.item.id, qty: qty[r.item.id], amount: qty[r.item.id] * r.item.unit_price,
+          label: `${displayName(r.item.variant.product)} (${r.item.variant.color_name}, ${r.item.size})`,
+        })),
+      })
+      onClose()
+      navigate('/vender')
+      return
+    }
+    try {
+      await refund.mutateAsync({ saleId: sale.id, items, method })
+      toast.success(`Devolución lista: ${pairs} par(es) de vuelta al inventario. Entrega ${money(amount, store.currency)} (${PAYMENT_LABEL[method]}).`)
+      onClose()
+    } catch (e) { toast.error(errorMessage(e)) }
+  }
+
+  return (
+    <Sheet open={!!sale} onClose={onClose} title={sale ? `Venta #${sale.number}: devolver o cambiar` : ''}
+      footer={
+        <Button className="w-full" disabled={!picked.length} loading={refund.isPending} onClick={submit}>
+          {!picked.length ? 'Elige qué se devuelve'
+            : mode === 'exchange' ? <><Repeat className="size-4" /> Elegir lo que se lleva ({money(amount, store.currency)} a favor)</>
+            : <><Undo2 className="size-4" /> Devolver {money(amount, store.currency)}</>}
+        </Button>
+      }>
+      {sale && (
+        <div className="space-y-5">
+          <div>
+            <p className="font-semibold mb-2">¿Qué trae la clienta?</p>
+            <ul className="space-y-2">
+              {rows.map((r) => (
+                <li key={r.item.id} className="flex items-center justify-between gap-3 rounded-md bg-mist p-3">
+                  <span className="min-w-0 text-sm">
+                    <span className="block font-semibold truncate">{displayName(r.item.variant.product)}</span>
+                    <span className="text-graphite">{r.item.variant.color_name} · talla {r.item.size} · {money(r.item.unit_price, store.currency)}</span>
+                  </span>
+                  <Stepper value={qty[r.item.id] ?? 0} min={0} max={r.left} onChange={(n) => setQty((q) => ({ ...q, [r.item.id]: n }))} label="Pares a devolver" />
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div>
+            <p className="font-semibold mb-2">¿Qué hacemos?</p>
+            <Segmented value={mode} onChange={setMode} options={[{ value: 'exchange', label: 'Cambiar por otro' }, { value: 'refund', label: 'Devolver dinero' }]} />
+            <p className="text-sm text-graphite mt-2">
+              {mode === 'exchange'
+                ? 'Lo devuelto queda como saldo a favor. Luego eliges lo que se lleva: si cuesta más, paga la diferencia; si cuesta menos, le devuelves lo que sobra.'
+                : 'Los pares vuelven al inventario y se registra el dinero que entregas, para que cuadre la caja.'}
+            </p>
+          </div>
+          {mode === 'refund' && (
+            <fieldset>
+              <legend className="font-semibold mb-2">¿Cómo le devuelves el dinero?</legend>
+              <div className="grid grid-cols-4 gap-2">
+                {(Object.keys(PAYMENT_LABEL) as PaymentMethod[]).map((p) => (
+                  <button key={p} type="button" aria-pressed={method === p} onClick={() => setMethod(p)}
+                    className={clsx('h-11 rounded-full text-sm font-semibold', method === p ? 'bg-ink text-white' : 'bg-mist text-ink/70')}>
+                    {PAYMENT_LABEL[p]}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+          )}
+        </div>
+      )}
+    </Sheet>
   )
 }
