@@ -73,9 +73,10 @@ STYLE = (
 )
 
 CATEGORY_HINTS = {
-    "shoe": "Show the shoe in a clean three-quarter side view, similar to the angle in the reference.",
-    "clothing": "Show the garment neatly laid flat or on an invisible mannequin, wrinkles smoothed but fabric texture intact.",
-    "beauty": "Show the product upright, label facing the camera and perfectly legible.",
+    "shoe": ("Show a single shoe in the classic e-commerce hero angle: outer side of the shoe, three-quarter view "
+             "slightly from the front, toe pointing to the right, camera slightly above the sole line, the whole shoe visible."),
+    "clothing": "Show the garment from the front on an invisible mannequin, wrinkles smoothed but fabric texture intact.",
+    "beauty": "Show the product upright and from the front, label facing the camera and perfectly legible.",
     "other": "Show the product from its most recognizable angle.",
 }
 
@@ -95,13 +96,15 @@ def generation_prompt(category: str | None, color: str | None, attempt: int) -> 
     kind = _kind(category)
     color_txt = f" Its real color is {color}; render it as a clean, true {color} with no tints." if color else ""
     retry = (
-        " Previous attempts changed the product; this time be extremely faithful to the reference and change only the background and lighting."
+        " Previous attempts changed the product; this time be extremely faithful to the references in shape, color and every detail."
         if attempt > 1 else ""
     )
     return (
         "Re-photograph the EXACT product shown in the reference images as a professional catalog photo. "
-        "The first image is the main phone photo: keep its viewing angle and orientation. "
-        "Any further images are the same product from other angles: use them only to get every detail right. "
+        "All reference images show the same product from different angles: combine them to get every detail right. "
+        "Do NOT copy the angle of the phone photos; use the standard catalog angle described below, the same for every product "
+        "of the store so the whole catalog looks consistent. Where a part of the product is not visible in any reference, "
+        "keep it simple and consistent with the visible parts; never invent logos, prints or decorations. "
         "The phone photos have amateur lighting and color casts from the room (pink, yellow or green tints, reflections "
         "of nearby objects): remove those casts and show the product's true material color under neutral studio light. "
         "Keep the product identical: same shape and proportions, same materials and finish, same texture, "
