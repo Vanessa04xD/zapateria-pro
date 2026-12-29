@@ -417,13 +417,15 @@ export interface PhotoMatch { item: InventoryItem; similarity: number }
 /** Busca si una foto nueva se parece a algo ya registrado. */
 export async function findSimilar(storeId: string, file: Blob, k = 3): Promise<PhotoMatch[]> {
   const embedding = await embedImage(await prepareImage(file, 960, 0.88))
-  return matchEmbedding(storeId, embedding, k)
+  return matchEmbedding(storeId, embedding, k, 'duplicate-check')
 }
 
-async function matchEmbedding(storeId: string, embedding: number[], k: number): Promise<PhotoMatch[]> {
+async function matchEmbedding(storeId: string, embedding: number[], k: number, kind = 'search'): Promise<PhotoMatch[]> {
   const { data, error } = await supabase.rpc('match_variants', { p_store: storeId, p_embedding: toPgVector(embedding), p_model: EMBED_MODEL, p_k: k })
   if (error) throw error
   const matches = (data ?? []) as { variant_id: string; similarity: number }[]
+  // Se guarda la búsqueda para calibrar con casos reales (no bloquea si falla)
+  supabase.from('search_logs').insert({ store_id: storeId, kind, model: EMBED_MODEL, embedding: toPgVector(embedding), results: matches }).then(() => {}, () => {})
   if (!matches.length) return []
   const { data: items, error: iErr } = await supabase.from('inventory').select('*').in('variant_id', matches.map((m) => m.variant_id))
   if (iErr) throw iErr
