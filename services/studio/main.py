@@ -2,7 +2,7 @@
 API del estudio de fotos de Horma (Cloud Run).
 
 - POST /photos/{photo_id}   procesa una foto (lo llama Supabase al subir una foto)
-- POST /photos/{photo_id}/ai  genera una versión de catálogo con IA (intento 1 automático, luego a pedido)
+- POST /photos/{photo_id}/ai  genera una versión de catálogo con IA (a pedido; automático solo si AI_AUTO=1)
 - POST /pending              procesa fotos pendientes (lo llama un cron de Supabase cada 5 min)
 - GET  /health
 
@@ -33,7 +33,8 @@ SERVICE_KEY = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
 TOKEN = os.environ.get("STUDIO_TOKEN", "")
 BUCKET = "shoe-photos"
 MAX_ATTEMPTS = 3
-AI_ENABLED = os.environ.get("AI_ENABLED", "1") != "0"
+# Generar con IA al guardar la foto: apagado por defecto (la persona decide cuándo, con el botón "Generar con IA")
+AI_AUTO = os.environ.get("AI_AUTO", "0") == "1"
 AI_MAX_ATTEMPTS = 4  # intento automático + 3 reintentos manuales (igual que public.ai_max_attempts())
 
 app = FastAPI(title="Horma Studio")
@@ -101,7 +102,7 @@ def handle(c: httpx.Client, photo_id: str) -> dict:
             c.request("DELETE", f"/storage/v1/object/{BUCKET}", json={"prefixes": [row["storage_path"]]})
         log.info("foto %s procesada", photo_id)
         # Solo la foto principal se genera sola (las demás, a pedido) para no gastar de más
-        if AI_ENABLED and row.get("is_primary") and (row.get("ai_attempts") or 0) == 0 and row.get("ai_status") in (None, "none"):
+        if AI_AUTO and row.get("is_primary") and (row.get("ai_attempts") or 0) == 0 and row.get("ai_status") in (None, "none"):
             update_photo(c, photo_id, {"ai_status": "generating", "ai_error": None})
             run_ai(c, photo_id)
         return {"id": photo_id, "status": "done"}

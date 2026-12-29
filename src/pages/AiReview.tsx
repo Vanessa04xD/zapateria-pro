@@ -43,7 +43,7 @@ export default function AiReview() {
         {list.length === 0 && (
           <EmptyState
             title={tab === 'review' ? 'Nada por revisar' : 'Todas tienen foto de catálogo'}
-            body={tab === 'review' ? 'Cuando la IA termine una foto nueva, aparece aquí.' : 'Las fotos nuevas se generan solas al guardarlas.'}
+            body={tab === 'review' ? 'Cuando la IA termine una foto, aparece aquí para que la revises.' : 'Las fotos que guardes aparecen aquí para generarlas con IA cuando quieras.'}
           />
         )}
         {list.map((p) => {

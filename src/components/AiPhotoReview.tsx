@@ -9,7 +9,7 @@ import { Button, Spinner } from './ui'
 
 /**
  * Revisión de la foto de catálogo hecha con IA.
- * La IA hace el intento 1 sola; la persona aprueba, pide otro intento (máx. 3) o sube su propia foto editada.
+ * La persona pide la generación; luego aprueba, pide otro intento (máx. 3) o sube su propia foto editada.
  */
 export function AiPhotoReview({ photo, storeId, compact }: { photo: VariantPhoto; storeId: string; compact?: boolean }) {
   const showVersions = photo.ai_status !== 'none'
