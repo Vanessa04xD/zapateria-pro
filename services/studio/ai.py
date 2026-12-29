@@ -93,15 +93,17 @@ def _kind(category: str | None) -> str:
 
 def generation_prompt(category: str | None, color: str | None, attempt: int) -> str:
     kind = _kind(category)
-    color_txt = f" Its color is {color} and must stay exactly that color." if color else ""
+    color_txt = f" Its real color is {color}; render it as a clean, true {color} with no tints." if color else ""
     retry = (
         " Previous attempts changed the product; this time be extremely faithful to the reference and change only the background and lighting."
         if attempt > 1 else ""
     )
     return (
-        "Create a professional catalog photo of the EXACT product shown in the reference images. "
-        "The first image is a rough cut-out and the second is the main phone photo: use their angle for the final photo. "
+        "Re-photograph the EXACT product shown in the reference images as a professional catalog photo. "
+        "The first image is the main phone photo: keep its viewing angle and orientation. "
         "Any further images are the same product from other angles: use them only to get every detail right. "
+        "The phone photos have amateur lighting and color casts from the room (pink, yellow or green tints, reflections "
+        "of nearby objects): remove those casts and show the product's true material color under neutral studio light. "
         "Keep the product identical: same shape and proportions, same materials and finish, same texture, "
         "same stitching, straps, buckles, soles, logos and any printed text. Do not add, remove or redesign any detail."
         f"{color_txt} Remove hands, people and every object that is not the product. "
@@ -116,7 +118,8 @@ MAX_EXTRA_ANGLES = 4  # fotos extra del mismo producto (otros ángulos) que se m
 
 def generate(original: bytes, cutout: bytes | None, category: str | None, color: str | None, attempt: int,
              extra: list[bytes] | None = None) -> bytes:
-    refs = ([cutout] if cutout else []) + [original] + (extra or [])[:MAX_EXTRA_ANGLES]
+    # El recorte automático NO se manda: la IA copiaba sus defectos (tinte del fondo, bordes comidos).
+    refs = [original] + (extra or [])[:MAX_EXTRA_ANGLES]
     errors = []
     for model in IMAGE_MODELS:
         # Gemini 2.5 Flash Image acepta hasta 3 imágenes; los modelos 3.x hasta 14
@@ -172,16 +175,19 @@ def check(original: bytes, generated: bytes) -> dict:
     }
     try:
         res, errors = None, []
-        for model in CHECK_MODELS:
+        for model in CHECK_MODELS + IMAGE_MODELS:
             try:
-                res = _call(model, body)
+                b = body if model in CHECK_MODELS else {
+                    "contents": body["contents"], "generationConfig": {"responseModalities": ["TEXT"], "temperature": 0}}
+                res = _call(model, b)
                 break
             except RuntimeError as e:
-                errors.append(str(e)[:150])
+                errors.append(str(e)[:120])
         if res is None:
             raise RuntimeError(" | ".join(errors))
         text = "".join(p.get("text", "") for p in res["candidates"][0]["content"]["parts"])
-        out = json.loads(text)
+        text = text.strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip()
+        out = json.loads(text[text.find("{"): text.rfind("}") + 1])
         return {
             "same_product": bool(out.get("same_product")),
             "score": int(out.get("score", 0)),
