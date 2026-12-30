@@ -132,13 +132,43 @@ def process(data: bytes) -> bytes:
     return buf.getvalue()
 
 
+def fill_inner_holes(img: Image.Image, alpha: np.ndarray, min_delta: float = 14.0) -> np.ndarray:
+    """Rellena los huecos encerrados por el zapato que NO son fondo (ej. la plantilla clara
+    que el modelo confunde con fondo). Los huecos del color del fondo (entre tiras de una
+    sandalia) se quedan transparentes."""
+    solid = (alpha > 0.5).astype(np.uint8)
+    holes = (1 - solid).astype(np.uint8)
+    n, labels = cv2.connectedComponents(holes, connectivity=4)
+    if n <= 1:
+        return alpha
+    lab = cv2.cvtColor(np.asarray(img.convert("RGB")), cv2.COLOR_RGB2LAB).astype(np.float32)
+    h, w = solid.shape
+    border = np.zeros_like(solid, bool)
+    border[:4, :] = border[-4:, :] = True
+    border[:, :4] = border[:, -4:] = True
+    bg_color = np.median(lab[border & (solid == 0)], axis=0)
+    touching = set(np.unique(labels[border]).tolist())
+    out = alpha.copy()
+    for k in range(1, n):
+        if k in touching:
+            continue  # es el fondo de afuera
+        region = labels == k
+        if region.sum() < 30:
+            out[region] = 1.0
+            continue
+        delta = float(np.linalg.norm(np.median(lab[region], axis=0) - bg_color))
+        if delta >= min_delta:
+            out[region] = 1.0
+    return out
+
+
 def cutout(data: bytes, max_side: int = 1100) -> bytes:
     """Bytes de la portada → WebP con transparencia, solo el zapato y recortado a su tamaño.
     El catálogo lo pone encima de la placa de color de la marca, sin teñirlo."""
     img = load_image(data)
     if max(img.size) > 2048:
         img.thumbnail((2048, 2048), Image.LANCZOS)
-    alpha = clean_mask(predict_mask(img))
+    alpha = fill_inner_holes(img, clean_mask(predict_mask(img)))
     ys, xs = np.where(alpha > 0.5)
     if len(xs) == 0:
         raise ValueError("no se encontró el zapato en la foto")
