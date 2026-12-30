@@ -32,7 +32,8 @@ function themeVars(b: Brand): CSSProperties {
 
 const serif = { fontFamily: "'Bodoni Moda Variable', Georgia, serif" } as const
 // Las fotos de catálogo traen fondo gris muy claro: se aclara a blanco y con multiply desaparece sobre la placa
-const melt = 'mix-blend-multiply [filter:brightness(1.07)_contrast(1.05)]'
+// La foto llena la forma tal cual: sin filtros que tiñan el zapato ni bordes de recorte visibles
+const fill = 'absolute inset-0 size-full object-cover'
 
 /** Logo o emblema de la tienda (SVG usado como máscara, se pinta del color que se pida). */
 function Mark({ src, className, color = 'var(--c-ink)', label }: { src: string; className?: string; color?: string; label?: string }) {
@@ -193,9 +194,9 @@ function Hero({ data, featured, onOpen, onBrowse }: { data: CatalogData; feature
 
       {featured && (
         <button onClick={() => onOpen(featured)} className="group relative mt-10 md:mt-0 block w-full text-left" aria-label={`Ver ${featured.name} ${featured.color_name}`}>
-          <div className="relative aspect-[5/4] md:aspect-square overflow-hidden rounded-[56%_28px_56%_28px] bg-[var(--c-soft)]/60">
+          <div className="relative aspect-square overflow-hidden rounded-[56%_28px_56%_28px] bg-[var(--c-soft)]/60">
             {brand.emblem_mask && <Mark src={brand.emblem_mask} className="absolute -right-6 -bottom-6 h-44 w-52 opacity-40" color="var(--c-bg)" />}
-            <img src={photoUrl(featured.photos[0])!} alt="" className={`absolute inset-0 size-full object-contain p-[8%] ${melt} transition-transform duration-500 group-hover:scale-[1.04]`} />
+            <img src={photoUrl(featured.photos[0])!} alt="" className={`${fill} transition-transform duration-500 group-hover:scale-[1.04]`} />
           </div>
           <div className="absolute left-4 top-4 rounded-full bg-[var(--c-bg)] px-4 py-2 shadow-sm">
             <span className="block text-xs italic opacity-70" style={serif}>Recién llegado</span>
@@ -212,10 +213,10 @@ function ProductCard({ item, n, isNew, highlight, showPrice, currency, onOpen }:
 }) {
   return (
     <button onClick={onOpen} className="group block w-full text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--c-accent)] rounded-3xl">
-      <div className={clsx('relative aspect-[4/5] overflow-hidden', PLATE_SHAPES[n % 2])} style={{ background: PLATE_COLORS[(n >> 1) % 2] }}>
+      <div className={clsx('relative aspect-square overflow-hidden', PLATE_SHAPES[n % 2])} style={{ background: PLATE_COLORS[(n >> 1) % 2] }}>
         {item.photos[0] && (
           <img src={photoUrl(item.photos[0])!} alt={`${item.name} color ${item.color_name}`} loading="lazy"
-            className={`absolute inset-0 size-full object-contain p-[7%] ${melt} transition-transform duration-500 group-hover:scale-[1.05]`} />
+            className={`${fill} transition-transform duration-500 group-hover:scale-[1.05]`} />
         )}
         <span className={clsx('absolute top-3 text-xs italic opacity-60', n % 2 ? 'left-3.5' : 'right-3.5')} style={serif}>N.º {String(item.code).padStart(4, '0')}</span>
         <div className={clsx('absolute bottom-2.5 flex flex-col gap-1', n % 2 ? 'right-2.5 items-end' : 'left-2.5 items-start')}>
@@ -270,9 +271,8 @@ function ProductSheet({ item, siblings, onPick, onClose, whatsapp, currency, sto
   whatsapp: string | null; currency: string; storeName: string; presetSize: string | null; slug: string; showPrices: boolean
 }) {
   const [size, setSize] = useState<string | null>(presetSize && item.sizes.includes(presetSize) ? presetSize : null)
-  const [photo, setPhoto] = useState(0)
   useEffect(() => { const h = (e: KeyboardEvent) => e.key === 'Escape' && onClose(); addEventListener('keydown', h); return () => removeEventListener('keydown', h) }, [onClose])
-  useEffect(() => { setSize(presetSize && item.sizes.includes(presetSize) ? presetSize : null); setPhoto(0) }, [item, presetSize])
+  useEffect(() => { setSize(presetSize && item.sizes.includes(presetSize) ? presetSize : null) }, [item, presetSize])
   useEffect(() => { const o = document.body.style.overflow; document.body.style.overflow = 'hidden'; return () => { document.body.style.overflow = o } }, [])
 
   // El enlace va al final, solo, para que WhatsApp muestre la tarjeta con la foto
@@ -286,18 +286,8 @@ function ProductSheet({ item, siblings, onPick, onClose, whatsapp, currency, sto
         <div className="relative p-3 md:p-4">
           <button onClick={onClose} className="absolute right-6 top-6 z-10 grid size-10 place-items-center rounded-full bg-[var(--c-bg)] shadow" aria-label="Cerrar"><X className="size-5" /></button>
           <div className="relative aspect-square overflow-hidden rounded-[48%_24px_48%_24px] bg-[var(--c-plate-1)]">
-            {item.photos[photo] && <img src={photoUrl(item.photos[photo])!} alt={`${item.name} color ${item.color_name}`} className={`absolute inset-0 size-full object-contain p-[6%] ${melt}`} />}
+            {item.photos[0] && <img src={photoUrl(item.photos[0])!} alt={`${item.name} color ${item.color_name}`} className={fill} />}
           </div>
-          {item.photos.length > 1 && (
-            <div className="mt-3 flex gap-2 overflow-x-auto px-1">
-              {item.photos.map((p, k) => (
-                <button key={p} onClick={() => setPhoto(k)} aria-label={`Foto ${k + 1}`}
-                  className={clsx('size-16 shrink-0 overflow-hidden rounded-2xl bg-[var(--c-plate-2)] ring-2', k === photo ? 'ring-[var(--c-ink)]' : 'ring-transparent')}>
-                  <img src={photoUrl(p)!} alt="" className={`size-full object-contain p-1 ${melt}`} />
-                </button>
-              ))}
-            </div>
-          )}
         </div>
         <div className="px-6 pb-8 pt-2 md:py-10 md:pr-10 md:pl-4">
           <p className="text-sm italic opacity-60" style={serif}>N.º {String(item.code).padStart(4, '0')}{item.category ? ` · ${item.category}` : ''}</p>
