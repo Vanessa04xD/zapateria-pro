@@ -192,6 +192,7 @@ export interface CatalogItem {
   color_hex: string | null
   created_at: string
   photos: string[]
+  cutout?: string | null  // portada recortada en transparente
   sizes: string[]
   low_stock: boolean
 }

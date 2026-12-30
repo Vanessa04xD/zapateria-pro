@@ -35,6 +35,17 @@ const serif = { fontFamily: "'Bodoni Moda Variable', Georgia, serif" } as const
 // La foto llena la forma tal cual: sin filtros que tiñan el zapato ni bordes de recorte visibles
 const fill = 'absolute inset-0 size-full object-cover'
 
+/** Portada: si hay recorte transparente, el zapato va sobre la placa de color con su sombra;
+ *  si no, la foto completa llena la forma (sin filtros que tiñan el zapato). */
+function Shot({ item, alt = '', pad = 'p-[9%]', zoom = '', lazy }: { item: CatalogItem; alt?: string; pad?: string; zoom?: string; lazy?: boolean }) {
+  if (item.cutout) return (
+    <img src={photoUrl(item.cutout)!} alt={alt} loading={lazy ? 'lazy' : undefined}
+      className={clsx('absolute inset-0 size-full object-contain transition-transform duration-500 [filter:drop-shadow(0_14px_12px_rgb(80_20_35/0.22))]', pad, zoom)} />
+  )
+  if (!item.photos[0]) return null
+  return <img src={photoUrl(item.photos[0])!} alt={alt} loading={lazy ? 'lazy' : undefined} className={clsx(fill, 'transition-transform duration-500', zoom)} />
+}
+
 /** Logo o emblema de la tienda (SVG usado como máscara, se pinta del color que se pida). */
 function Mark({ src, className, color = 'var(--c-ink)', label }: { src: string; className?: string; color?: string; label?: string }) {
   return (
@@ -196,7 +207,7 @@ function Hero({ data, featured, onOpen, onBrowse }: { data: CatalogData; feature
         <button onClick={() => onOpen(featured)} className="group relative mt-10 md:mt-0 block w-full text-left" aria-label={`Ver ${featured.name} ${featured.color_name}`}>
           <div className="relative aspect-square overflow-hidden rounded-[56%_28px_56%_28px] bg-[var(--c-soft)]/60">
             {brand.emblem_mask && <Mark src={brand.emblem_mask} className="absolute -right-6 -bottom-6 h-44 w-52 opacity-40" color="var(--c-bg)" />}
-            <img src={photoUrl(featured.photos[0])!} alt="" className={`${fill} transition-transform duration-500 group-hover:scale-[1.04]`} />
+            <Shot item={featured} pad="p-[11%]" zoom="group-hover:scale-[1.04]" />
           </div>
           <div className="absolute left-4 top-4 rounded-full bg-[var(--c-bg)] px-4 py-2 shadow-sm">
             <span className="block text-xs italic opacity-70" style={serif}>Recién llegado</span>
@@ -214,10 +225,7 @@ function ProductCard({ item, n, isNew, highlight, showPrice, currency, onOpen }:
   return (
     <button onClick={onOpen} className="group block w-full text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--c-accent)] rounded-3xl">
       <div className={clsx('relative aspect-square overflow-hidden', PLATE_SHAPES[n % 2])} style={{ background: PLATE_COLORS[(n >> 1) % 2] }}>
-        {item.photos[0] && (
-          <img src={photoUrl(item.photos[0])!} alt={`${item.name} color ${item.color_name}`} loading="lazy"
-            className={`${fill} transition-transform duration-500 group-hover:scale-[1.05]`} />
-        )}
+        <Shot item={item} alt={`${item.name} color ${item.color_name}`} lazy zoom="group-hover:scale-[1.05]" />
         <span className={clsx('absolute top-3 text-xs italic opacity-60', n % 2 ? 'left-3.5' : 'right-3.5')} style={serif}>N.º {String(item.code).padStart(4, '0')}</span>
         <div className={clsx('absolute bottom-2.5 flex flex-col gap-1', n % 2 ? 'right-2.5 items-end' : 'left-2.5 items-start')}>
           {isNew && <Tag tone="accent">Nuevo</Tag>}
@@ -286,7 +294,7 @@ function ProductSheet({ item, siblings, onPick, onClose, whatsapp, currency, sto
         <div className="relative p-3 md:p-4">
           <button onClick={onClose} className="absolute right-6 top-6 z-10 grid size-10 place-items-center rounded-full bg-[var(--c-bg)] shadow" aria-label="Cerrar"><X className="size-5" /></button>
           <div className="relative aspect-square overflow-hidden rounded-[48%_24px_48%_24px] bg-[var(--c-plate-1)]">
-            {item.photos[0] && <img src={photoUrl(item.photos[0])!} alt={`${item.name} color ${item.color_name}`} className={fill} />}
+            <Shot item={item} alt={`${item.name} color ${item.color_name}`} pad="p-[10%]" />
           </div>
         </div>
         <div className="px-6 pb-8 pt-2 md:py-10 md:pr-10 md:pl-4">

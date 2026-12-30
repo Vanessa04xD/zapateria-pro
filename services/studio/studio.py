@@ -130,3 +130,25 @@ def process(data: bytes) -> bytes:
     buf = io.BytesIO()
     out.save(buf, "WEBP", quality=88, method=4)
     return buf.getvalue()
+
+
+def cutout(data: bytes, max_side: int = 1100) -> bytes:
+    """Bytes de la portada → WebP con transparencia, solo el zapato y recortado a su tamaño.
+    El catálogo lo pone encima de la placa de color de la marca, sin teñirlo."""
+    img = load_image(data)
+    if max(img.size) > 2048:
+        img.thumbnail((2048, 2048), Image.LANCZOS)
+    alpha = clean_mask(predict_mask(img))
+    ys, xs = np.where(alpha > 0.5)
+    if len(xs) == 0:
+        raise ValueError("no se encontró el zapato en la foto")
+    pad = int(max(img.size) * 0.01)
+    x0, x1 = max(0, xs.min() - pad), min(img.width, xs.max() + 1 + pad)
+    y0, y1 = max(0, ys.min() - pad), min(img.height, ys.max() + 1 + pad)
+    rgba = decontaminate(img, alpha).convert("RGBA")
+    rgba.putalpha(Image.fromarray((alpha * 255).astype(np.uint8)))
+    cut = rgba.crop((x0, y0, x1, y1))
+    cut.thumbnail((max_side, max_side), Image.LANCZOS)
+    buf = io.BytesIO()
+    cut.save(buf, "WEBP", quality=90, alpha_quality=95, method=4)
+    return buf.getvalue()

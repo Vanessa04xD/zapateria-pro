@@ -221,3 +221,32 @@ def process_pending(limit: int = 10, authorization: str | None = Header(None)) -
         r.raise_for_status()
         results = [handle(c, row["id"]) for row in r.json()]
     return {"processed": len(results), "results": results}
+
+
+@app.post("/cutouts")
+def process_cutouts(limit: int = 10, authorization: str | None = Header(None)) -> dict:
+    """Recorta en transparente las portadas nuevas o cambiadas (para el catálogo)."""
+    check_auth(authorization)
+    done = []
+    with sb() as c:
+        r = c.post("/rest/v1/rpc/cutouts_pending", json={"p_limit": min(limit, 25)})
+        r.raise_for_status()
+        for row in r.json():
+            patch: dict = {"cutout_src": row["src"]}
+            try:
+                out = studio.cutout(download(c, row["src"]))
+                path = f"{row['store_id']}/{row['variant_id']}/cut-{uuid.uuid4()}.webp"
+                up = c.post(f"/storage/v1/object/{BUCKET}/{path}", content=out,
+                            headers={"Content-Type": "image/webp", "Cache-Control": "max-age=31536000"})
+                up.raise_for_status()
+                patch["cutout_path"] = path
+                status = "done"
+            except Exception as e:  # noqa: BLE001 — sin recorte, el catálogo usa la foto completa
+                patch["cutout_path"] = None
+                status = f"error: {str(e)[:120]}"
+                log.exception("recorte falló en %s", row["id"])
+            update_photo(c, row["id"], patch)
+            if row.get("old_cutout") and row["old_cutout"] != patch.get("cutout_path"):
+                c.request("DELETE", f"/storage/v1/object/{BUCKET}", json={"prefixes": [row["old_cutout"]]})
+            done.append({"id": row["id"], "status": status})
+    return {"processed": len(done), "results": done}
